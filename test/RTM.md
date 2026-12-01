@@ -20,6 +20,19 @@
 
 运行：`node --test test/integration/walk.test.mjs`
 
-## 二、本表不覆盖的部分
+## 二、兴趣点互动
+
+| 用例编号 | 评估对象 | 业务可观察结果 | 服务需求 | 用例档 |
+|---|---|---|---|---|
+| PET 2-1 | 走进兴趣点范围 | 头顶弹出那句话，宠物变开心 | 需求「四、玩法范围（第一版）」走到兴趣点触发互动 | test/integration/poi.test.mjs |
+| PET 2-2 | 停在范围内 | 只触发一次，气泡到时消失，不因站着不动重复弹 | 同上 | test/integration/poi.test.mjs |
+| PET 2-3 | 走出范围再回来 | 能再次触发 | 同上 | test/integration/poi.test.mjs |
+| PET 2-4 | 打开页面 | 不自动弹出任何互动 | 同上 | test/integration/poi.test.mjs |
+| PET 2-5 | 兴趣点位置 | 三个点都在宠物走得到的地方，光环与可达区不脱节 | 同上 | test/integration/poi.test.mjs |
+| PET 2-6 | 触发后的开心时长 | 只开心 1.5 秒，随后回到常态 | 同上 | test/integration/poi.test.mjs |
+
+运行：`node --test test/integration/poi.test.mjs`
+
+## 三、本表不覆盖的部分
 
 美术表现类验收——脚底是否踩在同一条线上、纵深缩放看上去自不自然、可行走边界与画面里的路缘是否吻合——靠人眼比对渲染结果，判定方法写在设计档的「七、验收标准」里，不进自动化用例。

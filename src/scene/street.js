@@ -24,6 +24,20 @@ export const EDGE = {
 /** 可行走纵向范围。上界取路面还够宽的地方，下界留出画面底边 */
 export const WALK_AREA = { y0: 1150, y1: 1860 };
 
+/**
+ * 兴趣点：走到附近会触发一句话。
+ * 位置是量着这张图定的，都落在可行走区内（PET 2-5 钉住这条）。
+ * 换城市图时连同 VANISH / EDGE / WALK_AREA 一起改。
+ */
+export const SPOTS = [
+  { id: 'noodle', name: '面馆', x: 340, y: 1190, radius: 130, text: '面馆的蒸汽从门缝里挤出来，混着葱花的香味。' },
+  { id: 'tree', name: '老树下', x: 830, y: 1480, radius: 130, text: '老树底下有块晒暖的石阶，猫在上面打了个滚。' },
+  { id: 'stone', name: '石阶边', x: 900, y: 1750, radius: 130, text: '石阶边放着半碗清水，不知是谁留给路过的猫的。' },
+];
+
+/** 重新武装的倍数：离开到半径的这么多倍之外才算真的走了，再进来才会再触发 */
+export const SPOT_REARM = 1.25;
+
 const kLeft = (EDGE.left.x - VANISH.x) / (EDGE.left.y - VANISH.y);
 const kRight = (EDGE.right.x - VANISH.x) / (EDGE.right.y - VANISH.y);
 
