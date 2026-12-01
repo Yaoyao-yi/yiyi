@@ -104,6 +104,11 @@ test('PET 3-3 下雨时猫自己走到屋檐下避雨', () => {
   assert.ok(d <= 8, `应该躲到避雨点，实测还差 ${d.toFixed(0)} 像素`);
   assert.equal(g.target, null, '走到了就该停下');
   assert.ok(g._shelterDone, '这一场雨已经避过，不该反复往回跑');
+
+  // 雨没停就一直待着：没人管超过时限也不能自己走开，不然避雨只剩五秒钟
+  run(g, 6);
+  const d2 = Math.hypot(g.pet.x - shelter.x, g.pet.y - shelter.y);
+  assert.ok(d2 <= 8, `雨停之前不该离开避雨点，实测偏 ${d2.toFixed(0)} 像素`);
 });
 
 test('PET 3-4 下雨时玩家一点，控制权立刻抢回', () => {

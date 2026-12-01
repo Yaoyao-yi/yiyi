@@ -60,7 +60,7 @@
 |---|---|---|---|---|
 | PET 3-1 | 按 T 键 | 天气按晴→阴→雨→雪→晴固定顺序切，不走随机 | 需求「四」街上会变的天气 | test/integration/street.test.mjs |
 | PET 3-2 | 放着不管 | 到时间自己变天，且不会抽到当前这一种 | 同上 | test/integration/street.test.mjs |
-| PET 3-3 | 下雨时宠物没在走动 | 自己走到屋檐下避雨，走到就停 | 同上 | test/integration/street.test.mjs |
+| PET 3-3 | 下雨时宠物没在走动 | 自己走到屋檐下避雨，走到就停，雨停之前不再自己走开 | 同上 | test/integration/street.test.mjs |
 | PET 3-4 | 下雨时玩家点地面 | 控制权立刻抢回，不会被自动避雨拽回去 | 需求「四」点地面，宠物走过去 | test/integration/street.test.mjs |
 | PET 3-5 | 雪天走动 | 留下爪印，8 秒内淡出干净 | 需求「四」街上会变的天气 | test/integration/street.test.mjs |
 | PET 3-6 | 猫走近麻雀 | 麻雀飞走；猫走开后落回原处 | 需求「四」街上有活物 | test/integration/street.test.mjs |

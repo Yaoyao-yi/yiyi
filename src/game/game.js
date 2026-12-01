@@ -39,6 +39,10 @@ export { PERCH_HIT };
 // 猫的一天：闲置超过这么久，就自己去找点事做。
 // 这条与下面三个姿态时限是一条时间线：坐姿、睡姿都必须落在它之前，否则那两个姿态永远看不到
 export const AUTONOMY_MS = 5000;
+// 自己动起来分两层抽签：先四六分决定跳高处还是留在地面，地面这层再四六分决定奔点位还是随便走。
+// 真实分布是四成高处、三成六点位、两成四随便走——两处 0.6 不是同一个数，别合并
+const PERCH_CHANCE = 0.4;
+const SPOT_CHANCE = 0.6;
 const SIT_MS = 1500;
 const SLEEP_MS = 3000;
 const SLEEP_ON_PERCH_MS = 3000;
@@ -416,7 +420,6 @@ export class Game {
     if (this.idleMs < AUTONOMY_MS) return;
 
     const sc = this.scene;
-    const roll = this.rnd();
 
     if (this.perchId) {
       // 在高处待腻了，跳下来再挑个去处
@@ -429,8 +432,12 @@ export class Game {
       return;
     }
 
+    // 下雨不自己动：躲进避雨点就待着，直到雨停。不留这条，5 秒一到它就从屋檐下走开，
+    // 「避雨」只剩五秒。上面高处那支不限，好让雨来时它从墙上下来去躲。
+    if (this.weather.kind === 'rain') return;
+
     const perches = sc.perches ?? [];
-    if (roll < 0.4 && perches.length) {
+    if (this.rnd() < PERCH_CHANCE && perches.length) {
       this._jumpTo(this._scenePerches()[Math.floor(this.rnd() * perches.length)]);
       return;
     }
@@ -438,10 +445,12 @@ export class Game {
     this.idleMs = 0;
   }
 
-  /** 在街上挑一个地面去处：优先点位，其次随便一处 */
+  /** 在街上挑一个地面去处：优先点位，其次随便一处。脚下那个点位不算去处，否则这一轮白挑 */
   _pickGroundTarget(sc) {
-    const spots = sc.spots ?? [];
-    if (this.rnd() < 0.6 && spots.length) {
+    const spots = (sc.spots ?? []).filter(
+      (s) => Math.hypot(toPx(s).x - this.pet.x, toPx(s).y - this.pet.y) > ARRIVE_DIST,
+    );
+    if (this.rnd() < SPOT_CHANCE && spots.length) {
       const s = spots[Math.floor(this.rnd() * spots.length)];
       return clampToGround(sc, toPx(s).x, toPx(s).y, this.edgeMargin());
     }

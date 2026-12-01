@@ -31,7 +31,7 @@ function run(game, seconds) {
 
 /** 该点是否落在地面带内（含横向余量与 1 像素容差） */
 function insideGround(g, x, y) {
-  const a = groundOf(SCENES[0]);
+  const a = groundOf(g.scene);
   const m = g.edgeMargin();
   return y >= a.y0 - 1 && y <= a.y1 + 1 && x >= a.x0 + m - 1 && x <= a.x1 - m + 1;
 }
@@ -252,7 +252,7 @@ test('PET 1-18 在高处待到没人理，自己跳下来', () => {
   run(g, JUMP_MS / 1000 + 0.1);
   assert.equal(g.perchId, 'mouth:postbox', '前置：应已在邮筒顶上');
 
-  // 差一秒到点：这时还该稳稳待着
+  // 离时限还差一秒半：这时还该稳稳待着
   run(g, AUTONOMY_MS / 1000 - 1.5);
   assert.equal(g.perchId, 'mouth:postbox', '还没到点，不该自己下来');
 
