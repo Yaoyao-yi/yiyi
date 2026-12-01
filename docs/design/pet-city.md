@@ -730,15 +730,16 @@ node tools\serve.mjs
 
 1. 在 GitHub 建一个空仓（不勾 README），本仓配好远端：`git remote add origin <地址>`，把 `master` 推上去。
 2. `npm run deploy:push`：打包 + 三道闸，然后发布——本地 `gh-pages` 加上远端的 `gh-pages`。没配 `origin` 时脚本会拒绝，并把第 1 步那条命令原样打印出来。别写成 `npm run deploy --push`：npm 会把 `--push` 当自己的配置项吃掉（它自己会警告 `npm warn Unknown cli config "--push"`），脚本收到空参数，只发本地、还退出码 0。
-3. 仓库 Settings → Pages → Source 选「Deploy from a branch」、分支 `gh-pages`、目录 `/ (root)`。
-4. 等一两分钟，地址是 `https://<用户名>.github.io/<仓库名>/`。免费、不用备案；国内访问速度看运营商。
+3. 地址是 `https://<用户名>.github.io/<仓库名>/`，末尾带斜杠。`gh-pages` 一推上去 Pages 就自己发布了：本仓没在 Settings 里配过任何东西，站点即为 200，而 Pages API 对这个仓返回 `Not Found`——它不是一条显式配置过的站点。哪天推完没起来，再去 Settings → Pages 手动选 `gh-pages`、目录 `/ (root)`。免费、不用备案。
 
-**脚本默认只动本地**：它建一个临时仓、把 `dist/` 提交成孤儿提交、再推进本仓的 `gh-pages`——工作树与当前分支一根手指都不碰。不加 `--push` 就只落在本地分支上，GitHub 那边看不到——第 3 步会找不到可选的 `gh-pages`。
+**脚本默认只动本地**：它建一个临时仓、把 `dist/` 提交成孤儿提交、再推进本仓的 `gh-pages`——工作树与当前分支一根手指都不碰。不加 `--push` 就只落在本地分支上，GitHub 那边看不到，站点也就不会更新。
 
 - **Cloudflare Pages**：连仓或直接上传目录，项目站与自定义域名都行。
 - **任何静态服务器或对象存储**：把目录原样放上去。国内的对象存储（OSS／COS 这类）通过默认域名访问 HTML 会被强制下载，要在浏览器里直接玩得绑自定义域名；国内节点绑域名需要备案。
 
-**已知未验证**：本仓还没配 `origin`，所以「推到远端」与「Pages 真把站点服务起来」这两步一次也没跑过；国内网络访问 GitHub Pages 的实际速度；iOS Safari 上 `<a download>` 存图的落点（落到「文件」还是相册）。第一件等配了远端再验，后两件只能真机验。
+**已验过的**：远端推送（`master` 与 `gh-pages` 都在 GitHub 上，远端 `gh-pages` 是 55 档）与 Pages 服务（站点返回 200；在浏览器里走完领养、走动、换城、存一张图，分享图能下载）。
+
+**速度不作保证**：`github.io` 走境外节点，不同运营商快慢不一，本机实测可打开。
 
 ### 13.6 刻意不做
 
