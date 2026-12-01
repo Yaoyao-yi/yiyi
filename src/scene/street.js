@@ -4,9 +4,10 @@
 //   纯几何（可行走区、纵深缩放）—— 不依赖图片，测试可以直接 import
 //   场景加载（loadStreetScene）—— 浏览器里加载背景图并画出来
 //
-// 几何参数是量着这张图定的：把所有路面收拢到一个消失点，
-// 左右两条路缘线各经过一个实测交点，可行走区就是这两条线夹出来的梯形。
-// 换城市图时，改下面 VANISH / EDGE 三个数即可，其余代码不动。
+// 几何参数是量着这张图定的：所有路面收拢到一个消失点，左右两条路缘线
+// 各经过一个实测交点，可行走区就是这两条线夹出来的区域。路缘线出画面之后
+// 那一侧改贴画面边缘，所以这个区域的上半段是梯形、下半段是矩形。
+// 换城市图时改 VANISH / EDGE / WALK_AREA 三组数即可，其余代码不动。
 
 /** 画面纵向消失点（所有纵深线在这里交汇） */
 export const VANISH = { x: 540, y: 715 };
@@ -33,13 +34,23 @@ export function rightAt(y) {
   return Math.min(1080, VANISH.x + kRight * (y - VANISH.y));
 }
 
-/** 把任意点夹进可行走梯形。先夹 y 再按该行的左右边界夹 x */
-export function clampToWalkArea(x, y) {
+/**
+ * 把任意点夹进可行走区。
+ * marginAt(y) 给出该高度上留出的横向余量（宠物站在边上时身体不被画面裁掉），
+ * 可以不给；给了就按它再往里收一圈。
+ */
+export function clampToWalkArea(x, y, marginAt = null) {
   const cy = Math.min(WALK_AREA.y1, Math.max(WALK_AREA.y0, y));
-  return {
-    x: Math.min(rightAt(cy), Math.max(leftAt(cy), x)),
-    y: cy,
-  };
+  const m = marginAt ? marginAt(cy) : 0;
+  let l = leftAt(cy) + m;
+  let r = rightAt(cy) - m;
+  if (l > r) {
+    // 余量比这一行还宽（理论上不该发生），退化成中线一点，不返回非法区间
+    const mid = (l + r) / 2;
+    l = mid;
+    r = mid;
+  }
+  return { x: Math.min(r, Math.max(l, x)), y: cy };
 }
 
 /**
@@ -71,12 +82,20 @@ function makeScene(image, url) {
   };
 }
 
-/** 可行走梯形的四个顶点，调试叠层用 */
+/**
+ * 可行走区的轮廓顶点，调试叠层用。
+ * 路缘线在 EDGE 处离开画面，边界从斜线变成贴边的竖线，
+ * 所以顶点数不是固定 4 个：把所有折点（纵向两端 + 两条路缘线出画面的高度）
+ * 全部取出来，左侧顺着往下、右侧逆着往上，拼成闭合轮廓。
+ */
 export function walkPolygon() {
-  return [
-    [leftAt(WALK_AREA.y0), WALK_AREA.y0],
-    [rightAt(WALK_AREA.y0), WALK_AREA.y0],
-    [rightAt(WALK_AREA.y1), WALK_AREA.y1],
-    [leftAt(WALK_AREA.y1), WALK_AREA.y1],
-  ];
+  const ys = [WALK_AREA.y0, WALK_AREA.y1];
+  for (const edge of [EDGE.left, EDGE.right]) {
+    if (edge.y > WALK_AREA.y0 && edge.y < WALK_AREA.y1) ys.push(edge.y);
+  }
+  ys.sort((a, b) => a - b);
+
+  const left = ys.map((y) => [leftAt(y), y]);
+  const right = [...ys].reverse().map((y) => [rightAt(y), y]);
+  return [...left, ...right];
 }

@@ -43,8 +43,8 @@ test('PET 1-1 点地面，宠物走到点击位置', () => {
   const g = newGame();
   g.pointerDown(700, 1520);
   run(g, 4);
-  assert.ok(Math.abs(g.pet.x - 700) <= 6, `x=${g.pet.x}`);
-  assert.ok(Math.abs(g.pet.y - 1520) <= 6, `y=${g.pet.y}`);
+  assert.ok(Math.abs(g.pet.x - 700) <= ARRIVE_DIST + 1, `x=${g.pet.x}`);
+  assert.ok(Math.abs(g.pet.y - 1520) <= ARRIVE_DIST + 1, `y=${g.pet.y}`);
   assert.equal(g.target, null);
 });
 
@@ -102,11 +102,12 @@ test('PET 1-7 走动过程中不会跑出可行走区', () => {
 
 test('PET 1-8 点到路面外侧，被夹回该高度的路缘内', () => {
   const g = newGame({ x: 540, y: 1150 });
+  const margin = g.edgeMargin(1150);
   g.pointerDown(0, 1150);   // 画面左侧，那里是店铺不是路
   run(g, 2);
   assert.ok(
-    Math.abs(g.pet.x - leftAt(1150)) <= ARRIVE_DIST + 1,
-    `x=${g.pet.x} 期望 ${leftAt(1150)}`,
+    Math.abs(g.pet.x - (leftAt(1150) + margin)) <= ARRIVE_DIST + 1,
+    `x=${g.pet.x} 期望 ${leftAt(1150) + margin}`,
   );
   assert.ok(Math.abs(g.pet.y - 1150) <= 2, `y=${g.pet.y}`);
 });
@@ -117,5 +118,16 @@ test('PET 1-9 纵深缩放随高度单调递增，最下沿为 1', () => {
   const near = depthScale(WALK_AREA.y1);
   assert.ok(far < mid && mid < near, `${far} / ${mid} / ${near}`);
   assert.ok(Math.abs(near - 1) < 1e-9, `最近处应为 1，实测 ${near}`);
-  assert.ok(far > 0.3, `最远处不应小于 0.3，实测 ${far}`);
+  assert.ok(Math.abs(far - 0.38) < 0.01, `最远处应为 0.38，实测 ${far}`);
+});
+
+test('PET 1-10 走动中点中宠物，停下来变开心', () => {
+  const g = newGame();
+  g.pointerDown(540, 1700);
+  run(g, 0.2);
+  assert.notEqual(g.target, null, '前置：应当正在向下走');
+  g.pointerDown(g.pet.x, g.pet.y - 60);   // 命中判定半径内
+  assert.equal(g.target, null, '命中后不应继续滑向旧目标');
+  run(g, 0.1);
+  assert.equal(g.pose, 'happy');
 });

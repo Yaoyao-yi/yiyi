@@ -1,4 +1,4 @@
-import { depthScale, clampToWalkArea, WALK_AREA, walkPolygon } from '../scene/street.js';
+import { depthScale, clampToWalkArea, walkPolygon } from '../scene/street.js';
 
 const SPEED = 250;        // 逻辑像素/秒
 const BASE_HEIGHT = 320;  // 基准姿态在最近处的高度（逻辑像素）
@@ -29,15 +29,26 @@ export class Game {
     this.debug = false;
   }
 
+  /**
+   * 该高度上宠物体宽的半径。脚底锚点离可行走边界至少这么远，
+   * 身体才不会被画面边缘裁掉（越靠下宠物越大，余量也跟着变大）。
+   */
+  edgeMargin(y) {
+    const r = this.pet.refPose;
+    return (r.w / r.h) * BASE_HEIGHT * depthScale(y) * 0.5;
+  }
+
   /** 逻辑坐标下的一次点击 */
   pointerDown(x, y) {
     const dx = x - this.pet.x;
     const dy = y - this.pet.y;
     if (dx * dx + dy * dy < PET_HIT_RADIUS * PET_HIT_RADIUS) {
+      // 命中只触发开心：把原有目标滑掉，否则猫会保持开心姿态继续滑向旧目标
+      this.target = null;
       this.happyUntil = this.time + 1500;
       return;
     }
-    this.target = clampToWalkArea(x, y);
+    this.target = clampToWalkArea(x, y, (yy) => this.edgeMargin(yy));
     this.idleMs = 0;
   }
 
