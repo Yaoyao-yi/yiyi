@@ -5,6 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// 服务根：不设 SERVE_ROOT 就是仓根（npm run dev / start.bat 的老行为，逐字不变）；
+// 设了就从仓根解析——dist 这类相对值算在仓根下，绝对路径原样用。
+const SERVE_ROOT = process.env.SERVE_ROOT
+  ? path.resolve(ROOT, process.env.SERVE_ROOT)
+  : ROOT;
 const PORT = Number(process.env.PORT || 5173);
 
 const MIME = {
@@ -39,10 +44,10 @@ http
       return;
     }
 
-    const file = path.resolve(ROOT, rel);
+    const file = path.resolve(SERVE_ROOT, rel);
 
     // 用 path.relative 判越界：字符串前缀会让同前缀的兄弟目录（如 `第二个项目2`）蒙混过关
-    const fromRoot = path.relative(ROOT, file);
+    const fromRoot = path.relative(SERVE_ROOT, file);
     if (fromRoot.startsWith('..') || path.isAbsolute(fromRoot)) {
       res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
       res.end('forbidden');
@@ -71,4 +76,4 @@ http
       res.end('bad request');
     }
   })
-  .listen(PORT, '127.0.0.1', () => console.log(`serving ${ROOT}\nhttp://127.0.0.1:${PORT}`));
+  .listen(PORT, '127.0.0.1', () => console.log(`serving ${SERVE_ROOT}\nhttp://127.0.0.1:${PORT}`));
