@@ -7,9 +7,12 @@
 // 两座城各有一个叫 mouth 的场景，玩家的进度就串成一份了。
 
 import { jingxiang } from './jingxiang.js';
+import { tikan } from './tikan.js';
+import { hebu } from './hebu.js';
+import { huanxian } from './huanxian.js';
 
 /** 全部城，顺序即注册顺序。第一座是默认城 */
-export const CITIES = [jingxiang];
+export const CITIES = [jingxiang, tikan, hebu, huanxian];
 
 export const DEFAULT_CITY = CITIES[0];
 
