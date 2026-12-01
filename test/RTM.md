@@ -84,6 +84,7 @@
 | SCENE 6 | 点离边缘还远的地方 | 不切换，只是走过去 | 同上 | test/integration/scene.test.mjs |
 | SCENE 7 | 放着不管超过它自己动的时限（抽到去高处那支） | 自己跳上落脚点，并说一句话 | 需求「四」宠物自己会动 | test/integration/scene.test.mjs |
 | SCENE 8 | 放着不管超过它自己动的时限（抽到去地面那支） | 不上高处，自己走到地面上某处 | 同上 | test/integration/scene.test.mjs |
+| SCENE 9 | 玩家点了地面，它走过去停下 | 过了没人管那个时限还在原地，待够玩家点的停留时限才自己动 | 同上 | test/integration/scene.test.mjs |
 
 运行：`node --test test/integration/scene.test.mjs`
 

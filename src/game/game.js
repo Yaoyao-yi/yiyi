@@ -39,6 +39,9 @@ export { PERCH_HIT };
 // 猫的一天：闲置超过这么久，就自己去找点事做。
 // 这条与下面三个姿态时限是一条时间线：坐姿、睡姿都必须落在它之前，否则那两个姿态永远看不到
 export const AUTONOMY_MS = 5000;
+// 玩家点过去的地方，它待够这么久才自己走；没人点的停留还是 AUTONOMY_MS。
+// 来由：5 秒一到就走，刚把它点过去的人还没看清它落在哪儿，它已经挪开了
+export const ORDER_HOLD_MS = 12000;
 // 自己动起来分两层抽签：先四六分决定跳高处还是留在地面，地面这层再四六分决定奔点位还是随便走。
 // 真实分布是四成高处、三成六点位、两成四随便走——两处 0.6 不是同一个数，别合并
 const PERCH_CHANCE = 0.4;
@@ -76,6 +79,8 @@ export class Game {
     this.time = 0;
     this.last = 0;
     this.idleMs = 0;
+    // 这一停留的自主行动阈值：玩家点过就是 ORDER_HOLD_MS，自己溜达出来的就是 AUTONOMY_MS
+    this.holdMs = AUTONOMY_MS;
     this.happyUntil = 0;
     this.forcedPose = null;
     this.debug = false;
@@ -195,6 +200,8 @@ export class Game {
     }
     // 玩家一点就由玩家说了算：这场雨里不再自动往屋檐跑
     this._shelterDone = true;
+    // 玩家点的地方多待一会儿，别刚走过去就走开
+    this.holdMs = ORDER_HOLD_MS;
 
     const perch = this.perchAt(x, y);
     if (perch) {
@@ -417,7 +424,9 @@ export class Game {
    */
   _updateAutonomy() {
     if (this.jump || this.target) return;
-    if (this.idleMs < AUTONOMY_MS) return;
+    // 玩家点的停留比没人管的久。放行就说明这次停留用掉了，下面各支自己决定动不动
+    if (this.idleMs < this.holdMs) return;
+    this.holdMs = AUTONOMY_MS;
 
     const sc = this.scene;
 

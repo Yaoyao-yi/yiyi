@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Game, ARRIVE_DIST, AUTONOMY_MS, BASE_HEIGHT, JUMP_MS } from '../../src/game/game.js';
+import { Game, ARRIVE_DIST, AUTONOMY_MS, ORDER_HOLD_MS, BASE_HEIGHT, JUMP_MS } from '../../src/game/game.js';
 import { SCENE, SCENES, groundOf, toPx } from '../../src/scene/scenes.js';
 
 const petData = JSON.parse(
@@ -252,8 +252,8 @@ test('PET 1-18 在高处待到没人理，自己跳下来', () => {
   run(g, JUMP_MS / 1000 + 0.1);
   assert.equal(g.perchId, 'mouth:postbox', '前置：应已在邮筒顶上');
 
-  // 离时限还差一秒半：这时还该稳稳待着
-  run(g, AUTONOMY_MS / 1000 - 1.5);
+  // 玩家点上去的，按玩家点的停留时限算；离时限还差一秒半时该稳稳待着
+  run(g, ORDER_HOLD_MS / 1000 - 1.5);
   assert.equal(g.perchId, 'mouth:postbox', '还没到点，不该自己下来');
 
   // 一帧一帧往前推，卡在它刚起跳那一帧上

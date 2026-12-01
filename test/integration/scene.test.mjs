@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Game, AUTONOMY_MS } from '../../src/game/game.js';
+import { Game, AUTONOMY_MS, ORDER_HOLD_MS, JUMP_MS } from '../../src/game/game.js';
 import { SCENE, SCENES, SCENE_EDGE, groundOf } from '../../src/scene/scenes.js';
 
 const petData = JSON.parse(
@@ -88,6 +88,10 @@ test('SCENE 7 猫的一天：没人管，闲置够久会自己跳上落脚点', 
 
   assert.equal(g.perchId, 'mouth:postbox', '应自己跳上邮筒顶');
   assert.ok(g.bubble, '落地应当说了句话');
+
+  // 自己跳上去的那一支仍走没人管的时限：待够就该下来，不会一直挂着
+  run(g, AUTONOMY_MS / 1000 + JUMP_MS / 1000 + 0.5);
+  assert.equal(g.perchId, null, '自己跳上去的，待够时限该下来');
 });
 
 test('SCENE 8 猫的一天：闲置够久也会自己去地面上某个点', () => {
@@ -106,4 +110,24 @@ test('SCENE 8 猫的一天：闲置够久也会自己去地面上某个点', () 
   assert.ok(g.target.x >= l - 0.5 && g.target.x <= r + 0.5, `目标 x 应在地面带里，实测 ${g.target.x}`);
   assert.ok(g.target.y >= gr.y0 && g.target.y <= gr.y1, `目标 y 应在地面带里，实测 ${g.target.y}`);
   assert.notDeepEqual({ x: g.pet.x, y: g.pet.y }, start, '应当已经离开原地');
+});
+
+test('SCENE 9 玩家点过去的地方，它待得比没人管的地方久', () => {
+  // rnd 固定成 0.1：到点就跳邮筒顶，动没动一眼可判
+  const g = newGame({ rnd: () => 0.1 });
+  g.pointerDown(760, 1700);
+  for (let i = 0; i < 600 && g.target; i++) g.update(1 / 60); // 走到为止，落点由夹取决定
+  const rest = { x: g.pet.x, y: g.pet.y };
+
+  // 没人管的时候 5 秒就走了；玩家点的地方这会儿还得待着
+  for (let i = 0; i < 600 && g.idleMs < AUTONOMY_MS + 300; i++) g.update(1 / 60);
+  assert.equal(g.perchId, null, '玩家点的位置，过了没人管的时限也不该自己跳走');
+  assert.ok(Math.hypot(g.pet.x - rest.x, g.pet.y - rest.y) <= 1, '不该挪窝');
+
+  // 到了玩家点的停留时限，它才自己动起来。这段按时间封顶，不按 idleMs：
+  // 它一动手 idleMs 就归零，拿 idleMs 当循环条件会永远等不到那条线
+  // g.time 是毫秒，这里的窗口也用毫秒
+  const t0 = g.time;
+  while (!g.perchId && g.time - t0 < ORDER_HOLD_MS) g.update(1 / 60);
+  assert.notEqual(g.perchId, null, '待够了该自己动起来');
 });
