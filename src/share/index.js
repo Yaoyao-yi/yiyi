@@ -3,7 +3,7 @@
 // 只在客户端合成：场景图与精灵同源，一块离屏 canvas 画完 toBlob 就是 PNG，不需要服务端。
 //
 // 这里吃一个 ctx 与一份数据，画完就走——不读 game 全局、不碰 DOM、不碰 Event。
-// 这样入口（main.js）能拿它画离屏画布，用例能拿替身 ctx 断言画序与几何（SHARE 1–5）。
+// 这样入口（main.js）能拿它画离屏画布，用例能拿替身 ctx 断言画序与几何（SHARE 1–7）。
 //
 // 画幅只有一份：baseScale 由调用方给 drawBaseScaleOf(pet, 1)，影子系数也用 game.js 的
 // SHADOW_RX／SHADOW_RY——游戏与分享图各推一套的话，size 一改就有一张图会静默画错。
@@ -23,6 +23,25 @@ const TEXT_X = 96;
 const BASELINE_NAME = 1610;
 const BASELINE_CITY = 1672;
 const BASELINE_LINE = 1730;
+
+/**
+ * 行程线（设计档 11.7）：四站横排在三行文字下面，点与连线同一行，城名居中在点上。
+ * 横坐标两端各让出半个标签宽：城名都是两字，34 像素字号下半宽 34，首尾落在 96–984 之内。
+ */
+const STOP_XS = [156, 412, 668, 924];
+const STOP_Y = 1786;
+const STOP_LABEL_BASELINE = 1826;
+const STOP_R = 7;
+const STOP_R_CURRENT = 9;
+const STOP_COLOR_VISITED = '#e8eef6';
+const STOP_COLOR_CURRENT = '#f4f8fc';
+const STOP_COLOR_EMPTY = '#7c8b9c';
+
+/** 城的三种状态各一种颜色：去过亮、没去过压暗、当前最亮，标签色同该点 */
+function stopColorOf(stop) {
+  if (stop.current) return STOP_COLOR_CURRENT;
+  return stop.visited ? STOP_COLOR_VISITED : STOP_COLOR_EMPTY;
+}
 
 /** 遮罩从这一行透明渐变到底部：照片再亮，下面三行字也读得出来 */
 const MASK_TOP = 1150;
@@ -77,16 +96,26 @@ export function shareFileName({ cityName, name }) {
  *   name        存档里的名字
  *   cityName    玩家所在城的名字
  *   mood        心情读数
+ *   stops       算好的四站数组（`{ id, name, visited, current }`，见设计档 11.7）。
+ *               分享模块不认识城市注册表，站序与三态都由调用方算好递进来
  *
  * 不传 Pet 实例：它照 this.x／this.y 画，为导出一次图去改宠物坐标，等于让存图挪动游戏状态。
  */
 export function composeShare(ctx, {
-  sceneImage, petImage, pose, poseKey, refH, facing, baseScale, name, cityName, mood,
+  sceneImage, petImage, pose, poseKey, refH, facing, baseScale, name, cityName, mood, stops,
 }) {
   // 先验齐再落笔：缺一块就抛，不画半张。一张缺了主角的图比一次报错坏得多。
-  // 这两条在产品里到不了（启动期场景图已加载完、入口只在进城后出现），留的是模块边界的断言。
+  // 前两条在产品里到不了（启动期场景图已加载完、入口只在进城后出现），留的是模块边界的断言。
   if (!sceneImage) throw new Error('分享图缺场景图：手头没有这张街的照片，画不出背景。');
   if (!petImage) throw new Error('分享图缺宠物图：手头没有这只宠物此刻的姿态图，画不出主角。');
+  // 行程线也不许半张：版式把四个点的横坐标钉死了，少一站就没有第四个点；
+  // 只判「有没有传」不够——两站时不越界、也不报错，只是画出两个点、后两站凭空缺席，
+  // 照样是一条整宽的线。半张行程线比一次报错坏得多。
+  // 四站是版式常量：STOP_XS 几格就要求几站，而 stopsOf 的长度取自城市注册表，
+  // 往注册表里加第五座城，这里会开始拒绝——两处必须同改。
+  if (!Array.isArray(stops) || stops.length !== STOP_XS.length) {
+    throw new Error('分享图缺行程线：stops 应为四站数组');
+  }
 
   // ① 背景：场景照片与分享图同尺寸，原样铺满，不缩放不裁切
   ctx.drawImage(sceneImage, 0, 0, SCENE.w, SCENE.h);
@@ -147,6 +176,42 @@ export function composeShare(ctx, {
     ctx.font = line.font;
     ctx.fillStyle = line.color;
     ctx.fillText(line.text, TEXT_X, line.y);
+  }
+  ctx.restore();
+
+  // ⑦ 行程线：四站横排在三行文字下面。连线先画、点压在线上面；去过的实心，
+  //    没去过的空心压暗，当前那座最大最亮。城名居中于点上，色同该点（与文字行的左起 96 不同）
+  ctx.save();
+  ctx.strokeStyle = 'rgba(185,199,214,0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(STOP_XS[0], STOP_Y);
+  ctx.lineTo(STOP_XS[STOP_XS.length - 1], STOP_Y);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  for (const [i, stop] of stops.entries()) {
+    const filled = stop.current || stop.visited;
+    if (filled) ctx.fillStyle = stopColorOf(stop);
+    else {
+      ctx.strokeStyle = stopColorOf(stop);
+      ctx.lineWidth = 2;
+    }
+    ctx.beginPath();
+    ctx.arc(STOP_XS[i], STOP_Y, stop.current ? STOP_R_CURRENT : STOP_R, 0, Math.PI * 2);
+    if (filled) ctx.fill();
+    else ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = `400 34px ${FONT_STACK}`;
+  for (const [i, stop] of stops.entries()) {
+    ctx.fillStyle = stopColorOf(stop);
+    ctx.fillText(stop.name, STOP_XS[i], STOP_LABEL_BASELINE);
   }
   ctx.restore();
 }

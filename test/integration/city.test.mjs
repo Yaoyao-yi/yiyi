@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs, { existsSync } from 'node:fs';
 import {
-  CITIES, DEFAULT_CITY, cityOf, assertUniqueCityIds, assertUniqueSceneIds,
+  CITIES, DEFAULT_CITY, cityOf, stopsOf, assertUniqueCityIds, assertUniqueSceneIds,
 } from '../../src/scene/cities/index.js';
 import {
   emptyProfile, normalizeProfile, readSave, writeSave, adoptProfile,
@@ -251,6 +251,37 @@ test('CITY 1-7 每个场景的左右入口都朝着对面：往右走落左边�
       );
     }
   }
+});
+
+test('CITY 1-8 行程线四站：顺序按注册表、去过的算去过、当前城永远算去过', () => {
+  const ids = CITIES.map((c) => c.id);
+  assert.deepEqual(ids, ['jingxiang', 'tikan', 'hebu', 'huanxian'], '注册顺序变了，行程线的站序跟着变');
+
+  // 只去过井巷与环线，当前在环线
+  const stops = stopsOf(['jingxiang', 'huanxian'], 'huanxian');
+  assert.equal(stops.length, 4, '四站都得画：只画去过的，读者看不出还剩几座没走');
+  assert.deepEqual(stops.map((s) => s.id), ids, '站序是注册顺序，不是到访顺序');
+  assert.deepEqual(stops.map((s) => s.name), ['井巷', '梯坎', '河埠', '环线']);
+  assert.deepEqual(stops.map((s) => s.visited), [true, false, false, true]);
+  assert.deepEqual(stops.map((s) => s.current), [false, false, false, true]);
+
+  // cities 里不认识的 id 忽略，重复项不影响结果
+  const junk = stopsOf(['jingxiang', 'atlantis', 'jingxiang'], 'jingxiang');
+  assert.equal(junk.length, 4, '不认识的城 id 在行程线上多出一站');
+  assert.deepEqual(junk.map((s) => s.visited), [true, false, false, false]);
+  assert.deepEqual(junk.map((s) => s.current), [true, false, false, false]);
+
+  // 老存档 city 为 null、cities 空：当前城落井巷，而且永远算去过——
+  // 不这样处理就是四个黑点、一个当前站都没有，而同一张图上方那行字写的是「井巷」
+  const old = stopsOf([], null);
+  assert.deepEqual(old.map((s) => s.id), ids);
+  assert.deepEqual(old.map((s) => s.visited), [true, false, false, false], '老存档四站全暗：当前城没算进去');
+  assert.deepEqual(old.map((s) => s.current), [true, false, false, false], '老存档没有当前站');
+
+  // 不认识的城 id 同样落默认城，与 cityOf 同一条口径
+  const unknown = stopsOf([], 'atlantis');
+  assert.deepEqual(unknown.filter((s) => s.current).map((s) => s.id), ['jingxiang']);
+  assert.equal(unknown[0].visited, true);
 });
 
 /* ---------- 交通：走到站点、换一座城 ---------- */

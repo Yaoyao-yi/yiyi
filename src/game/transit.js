@@ -11,6 +11,7 @@ import { FADE_MS, placeAt } from './scene-switch.js';
 import { createSparrows } from './sparrows.js';
 import { createPickups } from './pickups.js';
 import { AUTONOMY_MS } from './autonomy.js';
+import { pushCity } from './save.js';
 
 /** 点中站点的半径（逻辑像素）。与 PERCH_HIT 同值，但不是同一条规矩，各改各的 */
 export const STATION_HIT = 96;
@@ -157,6 +158,8 @@ export function arriveAt(game, loadedScenes, spawn) {
   game.scenes = loadedScenes;
   game.sceneIndex = 0;
   game.profile.city = dest.id;
+  // 行程线记「去过哪几座城」：到站就记一笔，已在数组里的不重复（来回换城不堆重复项）
+  pushCity(game.profile, dest.id);
 
   // 上一座城留下的瞬态一律清掉：跳、落脚点、缩小、气泡、爪印、走的目标、面板
   game.perchId = null;

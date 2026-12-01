@@ -22,6 +22,23 @@ export function cityOf(id) {
 }
 
 /**
+ * 行程线四站：按注册顺序给出每座城的名字与三态（去过／没去过／当前），给分享图用。
+ *
+ * `currentCityId` 不要求已解析：`null`（老存档）与不认识的 id 都落默认城，与 `cityOf` 同一条口径。
+ * 不这么做，老存档会画出四个黑点、一个当前站都没有，而同一张图上方那行字写的却是「井巷」。
+ * 当前城永远算去过：`cities` 缺了当空数组时，图上也得有一座亮的。
+ */
+export function stopsOf(cities, currentCityId) {
+  const currentId = cityOf(currentCityId).id;
+  return CITIES.map((c) => ({
+    id: c.id,
+    name: c.name,
+    visited: cities.includes(c.id) || c.id === currentId,
+    current: c.id === currentId,
+  }));
+}
+
+/**
  * 城的 id 唯一性闸：城 id 是存档里「在哪座城」那个值，重名时 cityOf 静默取第一座。
  *
  * 与场景 id 那条分开写：两条锁的不是同一个键，撞了要分别点名，否则修的人分不清该改哪一份数据。

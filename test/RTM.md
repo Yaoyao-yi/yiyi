@@ -51,6 +51,7 @@
 | SAVE 1-7 | 走动与到达兴趣点 | 心情只涨不跌，封顶 100 | 需求「四」宠物心情随走动和互动变化 | test/integration/save.test.mjs |
 | SAVE 1-8 | 同一个点再来 | 说下一句，说完一轮回到第一句 | 同上 | test/integration/save.test.mjs |
 | SAVE 1-9 | 同一场景内的点位布局 | 两两不重叠，且都在宠物走得到的地方 | 需求「四」走到兴趣点触发互动 | test/integration/save.test.mjs |
+| SAVE 1-10 | 存档 × 行程线记录（`cities`） | 老存档没有这个字段时能正常打开，当没记过；字段类型不对判坏档；领养写入第一座城；重复追加不产生重复项；老存档 `city` 为 `null` 时 `cities` 仍是空数组 | 需求「四」第 9 条 | test/integration/save.test.mjs |
 
 运行：`node --test test/integration/save.test.mjs`
 
@@ -99,6 +100,7 @@
 | CITY 1-5 | 每座城的 scenes 顺序与 Game 的起点 | 卡片上选哪座城，进城看到的就是卡片上那张缩略图：巷口／坡底／桥头／街角，不是尽头 | 需求「四」第 1 条（领养宠物时选城）、需求「三」第 4 条 | test/integration/city.test.mjs |
 | CITY 1-6 | 选城那一步（save.js 的 adoptProfile）、Game 落档时写出的 profile、存档层往返 | 选了环线，档案里就是 huanxian（不是「环线」这个显示名），读回来还是 huanxian；刷新后按它取城，人还在环线 | 需求「四」第 1 条（领养宠物时选城） | test/integration/city.test.mjs |
 | CITY 1-7 | 十二个场景的 entry.left / entry.right | 每个场景的入口都朝着对面：往右走落在左边那个点、往左走落在右边那个点，换图不像被传送了一下 | 需求「三」第 4 条（一城多场景，走到边缘换图） | test/integration/city.test.mjs |
+| CITY 1-8 | `stopsOf` × 城的注册表与存档的 `cities` | 四站顺序固定（注册顺序，不是到访顺序）；`cities` 里有的算去过、其余不算；当前城永远算去过——`city` 为 `null` 的老存档与不认识的城 id 都落到井巷，不出现「四站全暗、没有当前站」；`cities` 里不认识的 id 不影响结果 | 需求「四」第 9 条 | test/integration/city.test.mjs |
 
 运行：`node --test test/integration/city.test.mjs`
 
@@ -137,11 +139,13 @@
 |---|---|---|---|---|
 | SHARE 1 | 分享模块 × 心情值（三档文案） | 同一只宠物、不同心情，图下那句跟着换；心情正好 80 与正好 79 落在不同档；越界值（负数、超过 100）被夹到某一档，不是空白 | 需求「四」第 9 条（生成一张可分享的图） | test/integration/share.test.mjs |
 | SHARE 2 | 分享模块 × 名字与城名（安全文件名） | 名字写成 `a/b`、城名是「井巷」时，文件名是 `井巷-a-b.png`，不是带路径的一段 | 同上 | test/integration/share.test.mjs |
-| SHARE 3 | 分享模块 × 游戏状态（场景图、宠物姿态与朝向、体型系数） | 画序是背景、遮罩、影子、宠物、文字；宠物脚底落在 (540, 1520)，影子在同一处；`baseScale` 按地面尺寸给，鸽子的落地高度因此是猫的 0.55 倍而不是齐头 | 同上 | test/integration/share.test.mjs |
-| SHARE 4 | 分享模块的入参校验 | 传空场景图或缺宠物时抛错并点名，拿不到半张图 | 同上 | test/integration/share.test.mjs |
+| SHARE 3 | 分享模块 × 游戏状态（场景图、宠物姿态与朝向、体型系数） | 画序是背景、遮罩、影子、宠物、文字、行程线；宠物脚底落在 (540, 1520)，影子在同一处；`baseScale` 按地面尺寸给，鸽子的落地高度因此是猫的 0.55 倍而不是齐头 | 同上 | test/integration/share.test.mjs |
+| SHARE 4 | 分享模块的入参校验 | 传空场景图、缺宠物图或缺行程线（只给两站也算缺）时抛错并点名，一笔都不先画 | 同上 | test/integration/share.test.mjs |
 | SHARE 5 | 分享模块 × 存档（名字、城、心情） | 图上画出的文字里能找到这只宠物的名字、这座城的名字与心情读数 | 同上 | test/integration/share.test.mjs |
+| SHARE 6 | 分享模块 × 算好的 `stops` | 换过城之后再去存图，行程线上多亮一站；去过的画成实心、没去过的空心压暗、当前那座最亮（三态各自落成什么画法） | 需求「四」第 9 条 | test/integration/share.test.mjs |
+| SHARE 7 | 分享模块 × 行程线版式 | 四个点与城名画在三行文字下面，横坐标等距、城名居中对齐；底边留白不少于 70 像素，最后一个城名不被画幅裁掉 | 需求「四」第 9 条 | test/integration/share.test.mjs |
 
-SHARE 3–5 的执行入口是直接调 `composeShare` 并喂替身 ctx，SHARE 1／2 直接调 `shareLine`／`shareFileName`（纯字符串，不需要 ctx）：游戏逻辑不认识 DOM，`node --test` 里没有页面可点。玩家那一个入口——进游戏点右上角「存一张图」、面板里看预览、点「保存图片」——以及存下来的 PNG 能不能打开，由设计档 7.2 第 16 条的人眼走查覆盖。
+SHARE 3–7 的执行入口是直接调 `composeShare` 并喂替身 ctx，SHARE 1／2 直接调 `shareLine`／`shareFileName`（纯字符串，不需要 ctx）：游戏逻辑不认识 DOM，`node --test` 里没有页面可点。玩家那一个入口——进游戏点右上角「存一张图」、面板里看预览、点「保存图片」——以及存下来的 PNG 能不能打开，由设计档 7.2 第 16 条的人眼走查覆盖。
 
 运行：`node --test test/integration/share.test.mjs`
 

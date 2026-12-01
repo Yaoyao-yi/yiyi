@@ -6,7 +6,7 @@
  * - 没有存档 = 正常首次，走领养流程；
  * - 解析失败 / 字段不对 / 版本不认识 = 原文搬到 broken 键再从空档开始，不静默丢数据；
  * - 写失败 = 返回 ok:false，由界面提示「存不住进度」，游戏继续跑；
- * - 后加的字段（picked、city、pet）缺了按「没记过」处理，不判坏档——宽容的是「缺」，不是「写错」。
+ * - 后加的字段（picked、city、pet、cities）缺了按「没记过」处理，不判坏档——宽容的是「缺」，不是「写错」。
  */
 
 export const SAVE_KEY = 'petcity.save.v1';
@@ -16,7 +16,10 @@ export const DEFAULT_NAME = '团子';
 export const NAME_MAX = 8;
 
 export function emptyProfile() {
-  return { v: SAVE_VERSION, name: '', adoptedAt: null, visits: {}, mood: 50, walked: 0, picked: [], city: null, pet: null };
+  return {
+    v: SAVE_VERSION, name: '', adoptedAt: null, visits: {}, mood: 50, walked: 0,
+    picked: [], city: null, pet: null, cities: [],
+  };
 }
 
 /** 名字规则：去首尾空白、截到 8 字、留空用默认名。截断而不报错——输入框就在眼前 */
@@ -35,7 +38,30 @@ export function isAdopted(profile) {
  * 留在 main.js 里的话只能验到「落档那半边」，写成 picked.name 也照样绿。
  */
 export function adoptProfile(profile, { name, cityId, petId, now }) {
-  return { ...profile, name: normalizeName(name), adoptedAt: now, city: cityId, pet: petId ?? null };
+  return {
+    ...profile,
+    name: normalizeName(name),
+    adoptedAt: now,
+    city: cityId,
+    pet: petId ?? null,
+    // 领养必然写下第一座城：行程线上从这一刻起就有一座亮着
+    cities: [cityId],
+  };
+}
+
+/**
+ * 换城到站：把目的地追加进「去过哪几座城」。
+ *
+ * 就地改，与 transit.js 那行 `game.profile.city = dest.id` 同一个写法：调用点拿的是 Game
+ * 手里那份 profile，返回新对象的话落档的还是旧档。已经在数组里就不加——来回换城会重复，
+ * 而行程线按「在不在数组里」算去过，重复项不影响画面，只让存档越积越脏。
+ *
+ * `profile.cities` 必须已经是数组：由 `emptyProfile()` 与 `normalizeProfile()` 保证。
+ * 这里不写 `?? []` 兜底——拿默认值盖住缺字段，会让本该在写入口当场报的错，
+ * 拖到过场中途才炸。
+ */
+export function pushCity(profile, cityId) {
+  if (!profile.cities.includes(cityId)) profile.cities.push(cityId);
 }
 
 function isPlainObject(v) {
@@ -57,6 +83,8 @@ export function normalizeProfile(raw) {
   if (raw.city !== undefined && raw.city !== null && typeof raw.city !== 'string') return null;
   // pet 与 city 同一条口径：缺了当「没记过」，落默认宠物；不认识的 id 由 petOf 落默认
   if (raw.pet !== undefined && raw.pet !== null && typeof raw.pet !== 'string') return null;
+  // cities 与 picked 同一条口径：缺了当「没走过任何城」，不判坏档；不是数组仍算坏档
+  if (raw.cities !== undefined && !Array.isArray(raw.cities)) return null;
 
   const visits = {};
   for (const [id, n] of Object.entries(raw.visits)) {
@@ -66,6 +94,10 @@ export function normalizeProfile(raw) {
 
   const picked = Array.isArray(raw.picked) ? raw.picked : [];
   if (picked.some((id) => typeof id !== 'string')) return null;
+
+  // 不认识的城 id 原样留着：删掉就毁掉唯一的还原线索，绘制时按注册表匹配，不认识的自然不出现
+  const cities = Array.isArray(raw.cities) ? raw.cities : [];
+  if (cities.some((id) => typeof id !== 'string')) return null;
 
   return {
     v: SAVE_VERSION,
@@ -77,6 +109,7 @@ export function normalizeProfile(raw) {
     picked: [...new Set(picked)],
     city: typeof raw.city === 'string' ? raw.city : null,
     pet: typeof raw.pet === 'string' ? raw.pet : null,
+    cities: [...cities],
   };
 }
 

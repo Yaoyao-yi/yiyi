@@ -13,6 +13,8 @@ import {
   normalizeProfile,
   isAdopted,
   emptyProfile,
+  adoptProfile,
+  pushCity,
   SAVE_KEY,
   BROKEN_KEY,
   DEFAULT_NAME,
@@ -211,4 +213,45 @@ test('SAVE 1-9 同一场景内的点位互不重叠，且都在宠物走得到�
       }
     }
   }
+});
+
+test('SAVE 1-10 存档记下「去过哪几座城」：老档当空、类型不对判坏档、领养写第一座、重复追加不重复', () => {
+  // 上一版存档没有 cities 字段：当「没走过任何城」，不判坏档
+  const oldSave = {
+    v: 1, name: '团子', adoptedAt: null, visits: {}, mood: 50, walked: 0,
+  };
+  const kept = normalizeProfile(oldSave);
+  assert.ok(kept, '老存档不该因为多了 cities 这道校验被判坏档');
+  assert.deepEqual(kept.cities, [], '老存档的行程线记录该是空的');
+  assert.deepEqual(emptyProfile().cities, [], '新档案的行程线记录该是空数组');
+
+  // 老存档 city 为 null：cities 仍是空数组——不编出一座没去过的城
+  assert.equal(kept.city, null);
+  assert.deepEqual(kept.cities, []);
+
+  // 带着 cities 的存档原样读回；不认识的城 id 原样留着（删掉就毁掉唯一的还原线索）
+  assert.deepEqual(normalizeProfile({ ...oldSave, cities: ['jingxiang', 'tikan'] }).cities, ['jingxiang', 'tikan']);
+  assert.deepEqual(normalizeProfile({ ...oldSave, cities: ['atlantis'] }).cities, ['atlantis']);
+
+  // 类型不对判坏档：宽容的是「缺」，不是「写错」
+  assert.equal(normalizeProfile({ ...oldSave, cities: 'jingxiang' }), null);
+  assert.equal(normalizeProfile({ ...oldSave, cities: ['jingxiang', 5] }), null);
+
+  // 领养：写下的第一座城就是卡片上选的那座，行程线从这一刻起有一座亮着
+  const fresh = adoptProfile(emptyProfile(), {
+    name: '团子', cityId: 'hebu', petId: 'cat', now: '2026-12-02T00:00:00.000Z',
+  });
+  assert.deepEqual(fresh.cities, ['hebu']);
+
+  // 换城到站：来回换城不堆重复项
+  const profile = { ...emptyProfile(), name: '团子', city: 'jingxiang', cities: ['jingxiang'] };
+  pushCity(profile, 'tikan');
+  pushCity(profile, 'huanxian');
+  pushCity(profile, 'tikan');
+  assert.deepEqual(profile.cities, ['jingxiang', 'tikan', 'huanxian'], '重复追加把行程线记脏了');
+
+  // 存进去再读出来，走过哪几座城不会在往返里丢
+  const store = fakeStorage();
+  assert.deepEqual(writeSave(profile, store), { ok: true });
+  assert.deepEqual(readSave(store).profile.cities, ['jingxiang', 'tikan', 'huanxian']);
 });

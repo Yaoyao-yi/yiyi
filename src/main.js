@@ -3,7 +3,7 @@ import { Game, edgeMarginOf, drawBaseScaleOf } from './game/game.js';
 import { composeShare, shareFileName } from './share/index.js';
 import { PETS, petOf, petCardOf, loadPetTable, assertPetPoses } from './pets/index.js';
 import { SCENE, loadSceneImage } from './scene/scenes.js';
-import { CITIES, cityOf, assertUniqueCityIds, assertUniqueSceneIds } from './scene/cities/index.js';
+import { CITIES, cityOf, stopsOf, assertUniqueCityIds, assertUniqueSceneIds } from './scene/cities/index.js';
 import { destinationsOf, startTravel, assertStations } from './game/transit.js';
 import {
   readSave, writeSave, clearSave, isAdopted, adoptProfile, DEFAULT_NAME,
@@ -221,6 +221,9 @@ function openShare() {
     name,
     cityName,
     mood: game.mood,
+    // 行程线的四站由调用方算好：分享模块不认识城市注册表（设计档 11.7）。
+    // city 原样传——null（老存档）与不认识的 id 由 stopsOf 内部过 cityOf，落到默认城
+    stops: stopsOf(game.profile.cities, game.profile.city),
   });
 
   shot.toBlob((blob) => {
