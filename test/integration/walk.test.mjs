@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Game } from '../../src/game/game.js';
-import { WALK_AREA } from '../../src/scene/test-street.js';
+import { Game, ARRIVE_DIST } from '../../src/game/game.js';
+import { WALK_AREA, leftAt, rightAt, depthScale } from '../../src/scene/street.js';
 
 const petData = JSON.parse(
   fs.readFileSync(new URL('../../assets/pets/cat/pet.json', import.meta.url), 'utf8'),
@@ -29,11 +29,21 @@ function run(game, seconds) {
   for (let i = 0; i < frames; i++) game.update(1 / 60);
 }
 
+/** 该点是否落在可行走梯形内（含 1 像素容差） */
+function insideWalkArea(x, y) {
+  return (
+    y >= WALK_AREA.y0 - 1 &&
+    y <= WALK_AREA.y1 + 1 &&
+    x >= leftAt(y) - 1 &&
+    x <= rightAt(y) + 1
+  );
+}
+
 test('PET 1-1 点地面，宠物走到点击位置', () => {
   const g = newGame();
-  g.pointerDown(820, 1520);
+  g.pointerDown(700, 1520);
   run(g, 4);
-  assert.ok(Math.abs(g.pet.x - 820) <= 6, `x=${g.pet.x}`);
+  assert.ok(Math.abs(g.pet.x - 700) <= 6, `x=${g.pet.x}`);
   assert.ok(Math.abs(g.pet.y - 1520) <= 6, `y=${g.pet.y}`);
   assert.equal(g.target, null);
 });
@@ -41,9 +51,10 @@ test('PET 1-1 点地面，宠物走到点击位置', () => {
 test('PET 1-2 点击落在可行走区外，被夹到边界', () => {
   const g = newGame();
   g.pointerDown(-400, 5000);
-  run(g, 12);
-  assert.ok(g.pet.x >= WALK_AREA.x0 && g.pet.x <= WALK_AREA.x1, `x=${g.pet.x}`);
-  assert.ok(g.pet.y >= WALK_AREA.y0 && g.pet.y <= WALK_AREA.y1, `y=${g.pet.y}`);
+  run(g, 14);
+  assert.ok(insideWalkArea(g.pet.x, g.pet.y), `落点 ${g.pet.x},${g.pet.y}`);
+  // 走到距目标 ARRIVE_DIST 以内就停，所以不会正好压在边界上
+  assert.ok(Math.abs(g.pet.y - WALK_AREA.y1) <= ARRIVE_DIST + 1, `y=${g.pet.y}`);
 });
 
 test('PET 1-3 向画面上方移动时切换成背视图', () => {
@@ -85,13 +96,26 @@ test('PET 1-7 走动过程中不会跑出可行走区', () => {
   g.pointerDown(990, 1800);
   for (let i = 0; i < 240; i++) {
     g.update(1 / 60);
-    assert.ok(
-      g.pet.x >= WALK_AREA.x0 - 1 && g.pet.x <= WALK_AREA.x1 + 1,
-      `第${i}帧 x=${g.pet.x}`,
-    );
-    assert.ok(
-      g.pet.y >= WALK_AREA.y0 - 1 && g.pet.y <= WALK_AREA.y1 + 1,
-      `第${i}帧 y=${g.pet.y}`,
-    );
+    assert.ok(insideWalkArea(g.pet.x, g.pet.y), `第${i}帧 ${g.pet.x},${g.pet.y}`);
   }
+});
+
+test('PET 1-8 点到路面外侧，被夹回该高度的路缘内', () => {
+  const g = newGame({ x: 540, y: 1150 });
+  g.pointerDown(0, 1150);   // 画面左侧，那里是店铺不是路
+  run(g, 2);
+  assert.ok(
+    Math.abs(g.pet.x - leftAt(1150)) <= ARRIVE_DIST + 1,
+    `x=${g.pet.x} 期望 ${leftAt(1150)}`,
+  );
+  assert.ok(Math.abs(g.pet.y - 1150) <= 2, `y=${g.pet.y}`);
+});
+
+test('PET 1-9 纵深缩放随高度单调递增，最下沿为 1', () => {
+  const far = depthScale(WALK_AREA.y0);
+  const mid = depthScale((WALK_AREA.y0 + WALK_AREA.y1) / 2);
+  const near = depthScale(WALK_AREA.y1);
+  assert.ok(far < mid && mid < near, `${far} / ${mid} / ${near}`);
+  assert.ok(Math.abs(near - 1) < 1e-9, `最近处应为 1，实测 ${near}`);
+  assert.ok(far > 0.3, `最远处不应小于 0.3，实测 ${far}`);
 });

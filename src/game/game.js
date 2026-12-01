@@ -1,19 +1,20 @@
-import { drawBackdrop, WALK_AREA, depthScale, PROPS } from '../scene/test-street.js';
+import { depthScale, clampToWalkArea, WALK_AREA, walkPolygon } from '../scene/street.js';
 
 const SPEED = 250;        // 逻辑像素/秒
-const BASE_HEIGHT = 320;  // 基准姿态在地图上的高度（逻辑像素）
-const ARRIVE_DIST = 6;
+const BASE_HEIGHT = 320;  // 基准姿态在最近处的高度（逻辑像素）
+export const ARRIVE_DIST = 6;       // 距目标这么近就算到达
 export const PET_HIT_RADIUS = 140;   // 点中宠物的判定半径（逻辑像素）
 export const BACK_VIEW_SLOPE = 0.7;  // 向上分量超过横向分量的这个倍数才用背视图
 
 // 游戏只做逻辑，DOM 事件由 main.js 翻译成逻辑坐标后调进来。
 // 这样换城市美术、写测试都不用碰浏览器。
 export class Game {
-  constructor({ ctx, W, H, pet }) {
+  constructor({ ctx, W, H, pet, scene = null }) {
     this.ctx = ctx;
     this.W = W;
     this.H = H;
     this.pet = pet;
+    this.scene = scene;
 
     this.target = null;
     this.moveDir = { dx: 0, dy: 0 };
@@ -36,10 +37,7 @@ export class Game {
       this.happyUntil = this.time + 1500;
       return;
     }
-    this.target = {
-      x: Math.min(WALK_AREA.x1, Math.max(WALK_AREA.x0, x)),
-      y: Math.min(WALK_AREA.y1, Math.max(WALK_AREA.y0, y)),
-    };
+    this.target = clampToWalkArea(x, y);
     this.idleMs = 0;
   }
 
@@ -110,34 +108,30 @@ export class Game {
 
   draw() {
     const { ctx, W, H, pet } = this;
+    if (!ctx) return;
+
     const depth = depthScale(pet.y);
     const baseScale = (BASE_HEIGHT / pet.refPose.h) * depth;
 
     ctx.clearRect(0, 0, W, H);
-    drawBackdrop(ctx, W, H, this.time);
-
-    // 猫后面的物件先画
-    for (const o of PROPS) if (o.y < pet.y) o.draw(ctx);
+    if (this.scene) this.scene.drawBackdrop(ctx, W, H);
 
     // 影子：跟着脚底，随纵深变大小，不跟姿态走
     ctx.save();
-    ctx.globalAlpha = 0.2;
-    ctx.fillStyle = '#1b2a14';
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = '#3a2a18';
     ctx.beginPath();
-    ctx.ellipse(pet.x, pet.y, BASE_HEIGHT * 0.26 * depth, BASE_HEIGHT * 0.075 * depth, 0, 0, Math.PI * 2);
+    ctx.ellipse(pet.x, pet.y, BASE_HEIGHT * 0.24 * depth, BASE_HEIGHT * 0.07 * depth, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
     pet.draw(ctx, baseScale);
 
-    // 猫前面的物件后画，才能挡住猫
-    for (const o of PROPS) if (o.y >= pet.y) o.draw(ctx);
-
     if (this.debug) this._drawDebug();
   }
 
   _drawDebug() {
-    const { ctx, pet, W } = this;
+    const { ctx, pet } = this;
     ctx.save();
 
     ctx.strokeStyle = '#ff2d55';
@@ -149,15 +143,18 @@ export class Game {
     ctx.lineTo(pet.x, pet.y + 36);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(255,45,85,0.55)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255,45,85,0.75)';
+    ctx.lineWidth = 3;
     ctx.setLineDash([14, 10]);
-    ctx.strokeRect(WALK_AREA.x0, WALK_AREA.y0, WALK_AREA.x1 - WALK_AREA.x0, WALK_AREA.y1 - WALK_AREA.y0);
+    ctx.beginPath();
+    walkPolygon().forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.stroke();
     ctx.setLineDash([]);
 
     const pose = pet.data.poses[this.pose];
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(24, 24, 470, 128);
+    ctx.fillRect(24, 24, 560, 160);
     ctx.fillStyle = '#9ef0b8';
     ctx.font = '26px ui-monospace, Consolas, monospace';
     ctx.fillText(`pose   ${this.pose}  (${pose.w}x${pose.h})`, 44, 68);

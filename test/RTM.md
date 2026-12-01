@@ -11,9 +11,11 @@
 | PET 1-5 | 静止 3 秒与 12 秒 | 依次变成坐姿、睡姿 | 同上 | test/integration/walk.test.mjs |
 | PET 1-6 | 点中宠物 | 变成开心姿态，1.5 秒后回到常态 | 同上 | test/integration/walk.test.mjs |
 | PET 1-7 | 长时间连续走动 | 位置始终落在可行走区内 | 同上 | test/integration/walk.test.mjs |
+| PET 1-8 | 点到路面之外（店铺、人行道） | 宠物停在该高度的路缘线上，不会走进画面两侧 | 同上 | test/integration/walk.test.mjs |
+| PET 1-9 | 纵深缩放 | 越靠画面下方越大，最下沿为 1.0 | 同上 | test/integration/walk.test.mjs |
 
 运行：`node --test test/integration/walk.test.mjs`
 
 ## 二、本表不覆盖的部分
 
-美术表现类验收——脚底是否踩在同一条线上、物件前后遮挡、纵深缩放是否自然——靠人眼比对渲染结果，判定方法写在做设计档的「七、验收标准」里，不进自动化用例。
+美术表现类验收——脚底是否踩在同一条线上、纵深缩放看上去自不自然、可行走边界与画面里的路缘是否吻合——靠人眼比对渲染结果，判定方法写在设计档的「七、验收标准」里，不进自动化用例。
