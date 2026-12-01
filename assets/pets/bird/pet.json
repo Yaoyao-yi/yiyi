@@ -1,0 +1,48 @@
+{
+  "id": "bird",
+  "name": "胖鸽子",
+  "reference": "base",
+  "poses": {
+    "base": {
+      "file": "base.png",
+      "w": 851,
+      "h": 936,
+      "anchorX": 439,
+      "anchorY": 919,
+      "scale": 1
+    },
+    "back": {
+      "file": "back.png",
+      "w": 633,
+      "h": 912,
+      "anchorX": 317,
+      "anchorY": 895,
+      "scale": 1.03
+    },
+    "sit": {
+      "file": "sit.png",
+      "w": 821,
+      "h": 892,
+      "anchorX": 442,
+      "anchorY": 875,
+      "scale": 0.88
+    },
+    "sleep": {
+      "file": "sleep.png",
+      "w": 771,
+      "h": 588,
+      "anchorX": 337,
+      "anchorY": 571,
+      "scale": 1
+    },
+    "happy": {
+      "file": "happy.png",
+      "w": 762,
+      "h": 737,
+      "anchorX": 310,
+      "anchorY": 720,
+      "scale": 1.25
+    }
+  },
+  "size": 0.55
+}

@@ -21,6 +21,7 @@ const prev = fs.existsSync(petPath) ? JSON.parse(fs.readFileSync(petPath, 'utf8'
 
 const MARGIN = 16; // 裁切后四周保留的透明边距
 const BG_TOL = 200; // 白色判定阈值（取 min(r,g,b)）：>= 视为背景
+const MASTER_MAX = 1280; // 源图最长边上限：游戏里最高画到 390px，再大只是占仓库体积
 const EDGE_ALPHA_MIN = 0.12; // 边缘像素低于此不透明度直接并进背景
 const SHEET_SCALE = 0.62; // 对照图统一缩放：所有姿态同一比例，才比得出谁画大了
 const DIAG_DIR = path.join(os.tmpdir(), 'pettools');
@@ -88,6 +89,38 @@ function cutout(data, W, H) {
   return out;
 }
 
+function keepLargestBlob(buf, W, H) {
+  const label = new Int32Array(W * H).fill(-1);
+  const stack = new Int32Array(W * H);
+  let bestLabel = -1;
+  let bestArea = 0;
+  let next = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (label[i] !== -1 || buf[i * 4 + 3] <= 8) continue;
+    const id = next++;
+    let sp = 0;
+    let area = 0;
+    label[i] = id;
+    stack[sp++] = i;
+    while (sp > 0) {
+      const p = stack[--sp];
+      area++;
+      const x = p % W;
+      const y = (p - x) / W;
+      if (x > 0) { const q = p - 1; if (label[q] === -1 && buf[q * 4 + 3] > 8) { label[q] = id; stack[sp++] = q; } }
+      if (x < W - 1) { const q = p + 1; if (label[q] === -1 && buf[q * 4 + 3] > 8) { label[q] = id; stack[sp++] = q; } }
+      if (y > 0) { const q = p - W; if (label[q] === -1 && buf[q * 4 + 3] > 8) { label[q] = id; stack[sp++] = q; } }
+      if (y < H - 1) { const q = p + W; if (label[q] === -1 && buf[q * 4 + 3] > 8) { label[q] = id; stack[sp++] = q; } }
+    }
+    if (area > bestArea) { bestArea = area; bestLabel = id; }
+  }
+  if (bestLabel < 0) return buf;
+  for (let i = 0; i < W * H; i++) {
+    if (label[i] !== bestLabel) buf[i * 4 + 3] = 0;
+  }
+  return buf;
+}
+
 function alphaBBox(buf, W, H, threshold = 8) {
   let x0 = W, y0 = H, x1 = -1, y1 = -1;
   for (let y = 0; y < H; y++) {
@@ -126,11 +159,12 @@ async function main() {
     if (!fs.existsSync(srcPath)) throw new Error(`缺图：${srcPath}`);
 
     const { data, info } = await sharp(srcPath)
+      .resize({ width: MASTER_MAX, height: MASTER_MAX, fit: 'inside', withoutEnlargement: true })
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true });
 
-    const cut = cutout(data, info.width, info.height);
+    const cut = keepLargestBlob(cutout(data, info.width, info.height), info.width, info.height);
     const box = alphaBBox(cut, info.width, info.height);
     if (box.x1 < 0) throw new Error(`${pose} 去背后整张都空了`);
 
@@ -208,12 +242,17 @@ async function main() {
       chk[o] = c; chk[o + 1] = c; chk[o + 2] = c; chk[o + 3] = 255;
     }
   }
+  // 对照图统一比例：先按最大的一张算出能塞进格子的比例，所有姿态共用同一个数。
+  // 逐张按 h*SHEET_SCALE 缩会在图大时撑爆格子（composite 要求贴图不大于底版），直接失败。
+  const maxH = Math.max(...POSES.map((q) => poses[q].h));
+  const maxW = Math.max(...POSES.map((q) => poses[q].w));
+  const sheetScale = Math.min(SHEET_SCALE, (CELL_H - 60) / maxH, (CELL_W - 20) / maxW);
   const composites = [];
   for (let k = 0; k < POSES.length; k++) {
     const pose = POSES[k];
     const p = poses[pose];
     const img = await sharp(path.join(SRC_DIR, p.file))
-      .resize({ height: Math.round(p.h * SHEET_SCALE) })
+      .resize({ height: Math.max(1, Math.round(p.h * sheetScale)) })
       .toBuffer({ resolveWithObject: true });
     composites.push({
       input: img.data,
