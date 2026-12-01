@@ -22,6 +22,24 @@ export function cityOf(id) {
 }
 
 /**
+ * 城的 id 唯一性闸：城 id 是存档里「在哪座城」那个值，重名时 cityOf 静默取第一座。
+ *
+ * 与场景 id 那条分开写：两条锁的不是同一个键，撞了要分别点名，否则修的人分不清该改哪一份数据。
+ */
+export function assertUniqueCityIds(cities) {
+  const seen = new Set();
+  for (const city of cities) {
+    if (seen.has(city.id)) {
+      throw new Error(
+        `城的 id 重复：「${city.id}」在注册表里出现了两次。`
+        + '存档按城的 id 记「在哪座城」，重名时读存档只会取到第一座，玩家会被送回错的城。',
+      );
+    }
+    seen.add(city.id);
+  }
+}
+
+/**
  * 场景 id 唯一性闸：数据里两个场景重名就抛，消息点名撞在哪两处、后果是什么。
  *
  * 调用点在 main.js 的启动流程里（与素材加载同一条失败路径），所以数据写错时

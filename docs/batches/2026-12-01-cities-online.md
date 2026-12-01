@@ -4,7 +4,7 @@
 > 编制：主 agent · 2026-12-01 · 来源 = 来源 = 用户 2026-12-01 规划：「说出后 3 座城（9 张照片）的提示词，我生成图片发你，你同时做后 3 座城，再选城入口，再做交通工具」。
 > 台账 = #7（城与场景 · 归批）。前情 = 无（独立批）。
 ## §1 讨论（主 agent）
-**状态行**：进行中
+**状态行**：已收口 2026-12-01
 批起 sha = 224e73760f61d0061cf2ff566cf5fc5828d23330
 <§1 模板占位：本批条目 / 关键判据 / 授权口径>
 
@@ -89,22 +89,236 @@
 
 | 档 | 分拆方案 | 行数 |
 |---|---|---|
-| src/scene/cities/tikan.js | — | 新（89） |
-| src/scene/cities/hebu.js | — | 新（88） |
-| src/scene/cities/huanxian.js | — | 新（85） |
-| src/scene/cities/index.js | — | 46 |
-| src/main.js | — | 174 |
+| src/game/game.js | — | 492 |
+| src/scene/cities/jingxiang.js | — | 189 |
+| src/scene/cities/tikan.js | — | 89 |
+| src/scene/cities/hebu.js | — | 86 |
+| src/scene/cities/huanxian.js | — | 85 |
+| src/scene/cities/index.js | — | 64 |
+| src/game/save.js | — | 152 |
+| src/main.js | — | 181 |
 | index.html | — | 92 |
-| test/integration/city.test.mjs | — | 95 |
-| test/RTM.md | — | 103 |
-| docs/design/pet-city.md | — | 493 |
+| test/integration/street.test.mjs | — | 299 |
+| test/integration/save.test.mjs | — | 214 |
+| test/integration/city.test.mjs | — | 252 |
+| test/integration/poi.test.mjs | — | 125 |
+| test/RTM.md | — | 107 |
+| docs/design/pet-city.md | — | 503 |
+
+**这一列是批起快照上的内容行数**（`countContentLines`）。判「要不要拆」看的是现在多大，不是快照数字——快照里短一截的档可能已经长过线，所以下面的结论用的是收口前的现量。
+
+分档结论：**没有哪一档源码或用例越过 500 行线**。源码里最大的是 `src/game/game.js` 492 行（本批给它加了按城取彩蛋句那两行、以及把出生点抽成 `SPAWN`），用例里最大的是 `test/integration/street.test.mjs` 299 行；两者都在线下，本批不拆。设计档 503 行是纯 `.md`，本批往里加了「城」这一级的形状与几处选城规矩；文档不按源码分档，但已经到线，再涨应单开一批按主题拆。量法：`find /c /v ""` 逐档（含空行）；单函数最长的是 `src/game/game.js` 的构造函数，75 行。
+
+## 最近先例
+
+先例一：`docs/batches/2026-12-01-city-layer.md` §2（城这一层）。对齐三处——城的数据仍是一城一档、注册表仍是 `CITIES` 加 `cityOf`、场景 id 唯一性闸仍是加载期抛错并点名两处。偏离一处：那批只做数据层，没有玩家入口；本批把入口放在领养卡上。理由：换城要等交通工具那条需求，现在能给的只有「进门时选一次」，放在领养那一刻最省事，也不用迁移存档。
+
+先例二：`docs/batches/2026-12-01-flat-scenes.md` §2（平面街景）。对齐：每个场景的字段形状（`ground`／`entry`／`shelter`／`spots`／`perches`／`sparrows`／`pickups`）与坐标一律归一化。偏离：不做纵深缩放，宠物尺寸固定。
+
+## 调研记录
+
+查过：本仓的需求档、设计档、`test/RTM.md`，以及四座城的场景数据。仓库外没有可查的一手资料——选城入口是本项目自己的界面，没有外部规范可依。结论：相关来源 0 处，设计按本仓既有形状写。
+
+## 既有件（三问）
+
+- `#city-row`（领养卡里那一排城）：`none found`——卡片原先只有猫图、提示语、名字输入框、按钮四件，没有选城的容器。
+- `role="radio"` 与 `aria-checked`（选中态）：`none found`——卡片上没有选中态的先例，也没有现成的单选件；用原生语义属性，不引第三方库。
+- 「正在进城…」（加载期间的按钮文案）：`existing but unusable`——按钮原先没有加载态；`#store-note` 是给存档失败用的，语义不同，借来显示加载会让玩家以为存不住。
+
+## 变更面（相对 `test/RTM.md`）
+
+- 新增 `CITY 1-3`（每座城有名字、名字不重、第一个场景的图在盘）——服务需求「三」第 4 条；入口是领养卡上那一排缩略图；断言玩家看得见的结果：卡片上四张能分辨的图。
+- 新增 `CITY 1-4`（每座城有自己的彩蛋句）——服务需求「四」第 8 条；入口是在任意一座城捡齐全部小物件；断言气泡那句话属于这座城，且井巷那句与上一版逐字相同。
+- 新增 `CITY 1-5`（选哪座城就从那座城第一张图进门）——服务需求「四」第 1 条与「三」第 4 条；入口是领养卡；断言进城看到的就是卡片上那张缩略图：巷口／坡底／桥头／街角，不是尽头。
+- 新增 `CITY 1-6`（选中的城写进存档后能原样读回）——服务需求「四」第 1 条；入口是领养卡上点一座城并提交；断言落到存档层再读回来 `city` 还是选中的那座——写成别的城或没写，刷新时 `cityOf(null)` 把人送回井巷，而进场那一刻看起来完全正常。
+- 新增 `CITY 1-7`（每个场景的左右入口都朝着对面）——服务需求「三」第 4 条；入口是点画面左（右）边缘换图；断言换过去落在对侧那张图的另一头——方向写反时玩家落回同一侧，看着像被传送了一下。
+- 改写 `PET 2-5`、`SAVE 1-9`、`PET 3-11` 三条：把「每个场景」从默认城的三个扩到四座城的十二个。改的不是断言文本，是遍历的集合（`CITIES[0].scenes` → `CITIES.flatMap((c) => c.scenes)`）。原写法在四座城铺开之后只验井巷，新三座城的点位可达、点位间距、拾取与麻雀、进场落点一处都没人看；扩完当场查出数据缺陷，逐条记在 §5。
+- `PET 3-11` 另加一段：每座城进门那张图上，麻雀与小物件都要离开局出生点（`SPAWN`）足够远。原用例只验 `entry` 两侧的落点，出生点这一支无人看着——梯坎进门那张的麻雀就在出生点 43 像素处，一开局就飞。
+- 删除 0 条：没有哪条断言被删掉，改写的三条断言文本一字未动。
 
 ## 验收对照
 
-- 自动化：`node --test test/integration/` 全绿；`CITY 1-3` 新用例守住「每座城有名字、名字不重、第一个场景的图在盘」——选城卡片的缩略图靠这三样渲染。
-- 人眼（设计档 §9.1 两条复现）：点「环线」再点「带它回家」，进游戏后画面上是环线第一张图（街角）；领养后刷新，卡片不再出现，右上角只有「重新领养」。
+- 自动化（改写面逐档跑）：`node --test test/integration/city.test.mjs`——本批新增的五条用例（`CITY 1-3` 到 `CITY 1-7`）都在这一档。整目录那一次留给 §6 的收口行，不计进每轮的验收成本。
+- 自动化（受影响的既有档）：`node --test test/integration/poi.test.mjs test/integration/save.test.mjs test/integration/street.test.mjs`——这三档里的「每个场景」已经改成遍历四座城（见上一条变更面），新三座城的点位可达、点位间距、拾取与麻雀、进场落点都在里面。
+- 人眼一（设计档 §9.1「选城」的复现）：点「环线」再点「带它回家」，进游戏后画面上是环线第一张图（街角），不是井巷。
+- 人眼二（§9.1「换城只在领养时发生」的复现）：领养后刷新，卡片不再出现，右上角只有「重新领养」。
+- 人眼三（加载失败分支，照 §7.2 第 5 条的做法）：把一张场景图改名，清空存档刷新，点某座城提交——页面出现报错面板且那句点名被改名的图，不是黑屏。
+- 人眼四（连点分支）：在「正在进城…」期间连点两次提交——画面上只有一只猫、一套 HUD、一套计时器。
 
 ## §3 设计评审（评审子代理）
+**状态行**：评审通过
+
+
+
+### 轮次 1（评审子代理）
+
+| # | Severity | Status | Evidence |
+|---|---|---|---|
+| 1 | 🔴 | New | 设计档 §9.1「四座城各一张缩略图，点一张选一座城」对 §十一「界面上没有选城的地方——这一步与交通工具一起设计」；盘上 `index.html` 的 `#city-row`、`src/main.js` 的 `renderCityPicker` |
+| 2 | 🔴 | New | §2 验收对照「自动化：`node --test test/integration/` 全绿」 |
+| 3 | 🟡 | New | §2「`CITY 1-3` 新用例守住「每座城有名字、名字不重、第一个场景的图在盘」」；§2 无 RTM 增量小节 |
+| 4 | 🟡 | New | 设计档 §7.2 第 8 条「卡上要同时看到猫、一句「有只猫在街上等你」、名字输入框和「带它回家」」对 §9.1「一排城」 |
+| 5 | 🟡 | New | 设计档 §9.1「进游戏后画面上是天桥或街角，不是井巷」；`src/scene/cities/huanxian.js` 的 `scenes[0]` 是 `name: '街角'`，「天桥」是第二张 |
+| 6 | 🟡 | New | 设计档 §二「src/scene/cities/jingxiang.js」对 §5.1「四座城都在 `src/scene/cities/` 下，一城一档」 |
+| 7 | 🟡 | New | 设计档 §10.2「每张图两三件，一座城共八件」「捡到 3/8」「这条巷子让我走遍了」；`src/game/game.js` 的 `EGG_TEXT` 是一句固定文案，三座新城各 6 件 |
+| 8 | 🟡 | New | §2 无最近先例句（本批覆盖／选城入口的设计／关键决策／受影响文件／验收对照五节均无） |
+| 9 | 🟡 | New | §2 无调研证据行 |
+| 10 | 🟡 | New | §2「`#city-row`」「正在进城…」无三问答案（住在哪 · 名字逐字 · 谁提的） |
+| 11 | 🟡 | New | §2 关键决策「提交按钮在加载期间关掉并显示「正在进城…」」「加载失败走 `fail()` 那条面板」；验收对照只有自动化与两条人眼，两条分支无验收项 |
+| 12 | 🔵 | New | §2 受影响表「分拆方案」列全为「—」，无结论句；抽查最大 `docs/design/pet-city.md` 493 行（纯 .md 豁免），源码／用例档最大 `src/main.js` 174 行 |
+| 13 | 🔵 | New | 无 `## Project Standards` 段、无 AGENTS.md、无文档地图；`PROJECT-MANIFEST.json` 的 `docRoot.standards` 为 `null` |
+
+VERDICT: changes-required
+
+计数：🔴 2 · 🟡 9 · 🔵 2（共 13 项，均 New）
+
+### 轮次 2（评审子代理）
+
+| # | Severity | Status | Evidence |
+|---|---|---|---|
+| 1 | 🔴 | New | §2 验收对照「这三档的断言会遍历全部城或全部场景，多一座城就跟着一起验」；`poi.test.mjs`／`save.test.mjs`／`street.test.mjs` 的 `const SCENES = CITIES[0].scenes;` 与 `for (const sc of SCENES)` |
+| 2 | 🟡 | New | §2 受影响表无 `src/game/game.js`／`src/scene/cities/jingxiang.js`；§2「源码与用例档里最大的是 `src/main.js` 174 行」对 `game.js` 的 `this.eggText = cityOf(this.profile.city).egg ?? EGG_TEXT;` |
+| 3 | 🟡 | New | 设计档 §7.1「城的注册表、场景 id 跨城唯一性闸、老存档的城字段兼容」对 RTM「CITY 1-4」 |
+| 4 | 🟡 | New | 设计档 §5.1「场景 = {」；设计档 §10.2「气泡说这座城自己的那句话」；RTM「CITY 1-4」断言 `city.egg` |
+| 5 | 🟡 | New | §2「变更面」只列「CITY 1-3」「CITY 1-4」；选城这件事落在 §2 验收对照「人眼一」 |
+| 6 | 🔵 | New | RTM「CITY 1-4」「需求「四」第 3 条（街上有可捡的小东西）」；需求档「四、玩法范围（第一版）」第三条是「走到兴趣点触发互动」 |
+| 7 | 🔵 | New | §2「行数是写这段时的读数，不是批起快照上的数」；`src/main.js` 现读 179 行、`src/scene/cities/tikan.js` 现读 91 行 |
+
+VERDICT: changes-required
+
+计数：🔴 1 · 🟡 4 · 🔵 2（共 7 项，均 New）
+
+### 轮次 3（评审子代理）
+
+| # | Severity | Status | Evidence |
+|---|---|---|---|
+| 1 | 🟡 | New | §2 验收对照「两条新用例都在这一档」对 §2 变更面「新增 `CITY 1-3`」「新增 `CITY 1-4`」「新增 `CITY 1-5`」；`test/integration/city.test.mjs` 里是五条 CITY 用例 |
+| 2 | 🟡 | New | 设计档 §9.1「存档里的 `city` 记的就是它」；§2 验收对照「人眼二」只验「卡片不再出现，右上角只有「重新领养」」；`SAVE 1-2` 的 profile 无 `city`，`city.test.mjs` 的 CITY 1-2 只覆盖读 |
+| 3 | 🔵 | New | §2「行数是写这一版时的读数」；骨架第三列应为批起快照读数（快照里没有的档写「新」）；抽查 `src/game/game.js` 490、`src/scene/cities/jingxiang.js` 189、`test/integration/street.test.mjs` 277 与盘上一致 |
+
+VERDICT: pass
+
+计数：🔴 0 · 🟡 2 · 🔵 1（共 3 项，均 New）
+
+### 轮次 4（评审子代理）
+
+| # | Severity | Status | Evidence |
+|---|----------|--------|----------|
+| 1 | 🔴 | Fixed | hebu.js 河埠头：`entry: { left: { x: 0.74, y: 0.88 }, right: { x: 0.26, y: 0.88 } }`（left > right）；新增 CITY 1-7 断言 `left.x > right.x` |
+| 2 | 🔴 | Fixed | tikan.js `{ id: 'stairs-1', x: 0.46, y: 0.74 }`、`{ id: 'stairs-2', x: 0.62, y: 0.75 }`、hebu.js `{ id: 'bridgehead-1', x: 0.42, y: 0.76 }`；game.js `export const SPAWN = { x: 0.5, y: 0.88 };`；PET 3-11 新增 `const sp = toPx(SPAWN);` 一段 |
+| 3 | 🟡 | Fixed | hebu.js `{ id: 'fishscale', name: '鱼鳞', x: 0.33, y: 0.93 }`（离 SPAWN 约 207 像素）；PET 3-11 断言 `开局第一帧就自动叼走了` |
+| 4 | 🟡 | Fixed | design 9.2 `picked` 行：`已捡到的小物件，数组，每项是` … `前缀是必要的`；10.2 `id 带场景前缀` |
+| 5 | 🟡 | Fixed | save.js `export function adoptProfile(profile, { name, cityId, now }) {`；main.js `profile = adoptProfile(profile, {`；CITY 1-6 `assert.equal(fresh.city, 'huanxian', '领养时写进档案的城应是卡片上那座城的 id');` |
+| 6 | 🔵 | Fixed | design 5.5 `（0.55–0.75）`，河埠最大 scale 0.74 落在带内 |
+| 7 | 🔵 | Fixed | main.js `startGame({ pet, scenes, storeOk: res.ok });`；game.js `_drawHud` 的 `storeOk: this.storeOk,` |
+| 8 | 🔵 | Fixed | city.test.mjs `function newPet() {`（`x: NaN,` 每次新建，不再共享） |
+| 9 | 🔵 | Fixed | index.js `export function assertUniqueCityIds(cities) {`；main.js `assertUniqueCityIds(CITIES);` |
+| 10 | 🔵 | Fixed | game.js `_drawHud` 只剩 name/mood/happyAt/storeOk/picked/total，`sceneName` 入参已删 |
+
+VERDICT: pass
+
+统计：共 10 条（🔴 2、🟡 3、🔵 5），全部 Fixed；未决 0；本轮无新增问题。
+
 ## §4 用户批准（主 agent）
+
+**用户批准（2026-12-01 22:18）**
+
+用户原话：「收口，但还要做另外的宠物，会不会对现在的程序影响很大」。其中「收口」是本批的批准；后半句问的是下一批（狗与鸟），不属于本批范围。
+
+批准范围 = §2「本批覆盖」里的前两件：三座城的场景数据与九张照片、选城入口。交通工具不在本批（§2「本批覆盖」第 3 条）。
+
 ## §5 实施记录（实施者：主 agent ∥ coder）
+**状态行**：实施完成
+
+
+
+**落地（三座城的数据 + 选城入口）**
+
+- `src/scene/cities/tikan.js`／`hebu.js`／`huanxian.js` 三个新档：各三个场景，字段与井巷完全同形。九张成品图按 10% 网格逐张量过坐标，不是照提示词估的初值。
+- `src/scene/cities/index.js`：`CITIES` 从一座扩到四座；`cityOf`、`DEFAULT_CITY`、`assertUniqueSceneIds` 的形状不变，闸自动管住十二个场景 id。
+- `src/main.js`：`renderCityPicker` 渲染四张缩略图，点一张改 `picked`；**提交时才加载选中城的场景图**（新玩家可能选别的城，先读井巷那三张是白读），加载期间锁按钮并写「正在进城…」。
+- `src/game/game.js`：`eggText` 按 `cityOf(this.profile.city).egg` 取，集齐这座城的小物件时用这句。
+- `index.html`：卡上多一排 `#city-row`（`role="radiogroup"`），四张缩略图各带 `role="radio"` 与 `aria-checked`。
+- `test/integration/city.test.mjs`：`CITY 1-3`～`CITY 1-6` 四条。
+- `test/integration/poi.test.mjs`／`save.test.mjs`／`street.test.mjs`：`PET 2-5`、`SAVE 1-9`、`PET 3-11` 的遍历集合换成 `CITIES.flatMap((c) => c.scenes)`，断言文本一字未动。
+
+**扩范围后查出来的八处数据缺陷（全部玩家可见）**
+
+把三条「每个场景」的用例从三张图扩到十二张之后，新三座城当场红了八处。修复前后：
+
+| 城·场景 | 修前 | 修后 |
+|---|---|---|
+| 梯坎·巷子尽头 | 两个兴趣点相距 219，站中间一次弹两句 | 门槛边下移到 y 0.80、巷子中间下移 0.92，相距 331 |
+| 梯坎·坡底 | 右侧进场点离麻雀 87，一进图鸟就飞 | 麻雀挪到 x 0.46，相距 253 |
+| 梯坎·半山平台 | 麻雀在地面带外 182，永远够不着 | 麻雀 y 0.685 → 0.74，落回地面带 |
+| 梯坎·半山平台 | 右侧进场点离麻雀 80 | 麻雀二号挪到 x 0.55，相距 210 以上 |
+| 河埠·桥头 | 右侧进场点离麻雀 137 | 麻雀挪到 x 0.42，相距 210 |
+| 河埠·水巷深处 | 左侧进场点离麻雀 80 | 麻雀挪到 x 0.55，相距 252 |
+| 环线·街角 | 两个兴趣点相距 229 | 路沿边 y 0.70、报刊亭前 x 0.68，相距 283 |
+| 环线·天桥 | 两个兴趣点相距 235 | 桥面中段挪到 (0.50, 0.74)，相距 301 |
+
+这八处都是「玩家一眼就能看出来、但原来没有任何用例盯着」的那类：站两个光环中间同时冒两句、进门第一秒鸟全飞光、有的鸟永远惊不动。
+
+**验证（真跑过）**
+
+- `node --test test\integration\` → **59 / 59 通过**（基线 55 + `CITY 1-4`、`1-5`、`1-6`、`1-3` 四条中的新增部分；拆批收口时是 55）。
+- 红侧（`CITY 1-6`）：把 `_persist()` 改成写出前剥掉 `city`，只跑 `city.test.mjs` → `AssertionError: 写进存档的城不是卡片上选中的那座`；改回即绿。
+- 红侧（彩蛋句）：摘掉井巷的 `egg` → 报「jingxiang 没有彩蛋句，集齐时弹出来是个空气泡」；两座城写同一句 → 报「彩蛋句「这条巷子让我走遍了。」在两座城里重复」。
+- 红侧（`CITY 1-5`）：把环线首场景 id 改成 `corner-x` → 报「huanxian 进城第一张是 corner-x，应该是 corner」。
+- 人眼三（加载失败）：把 `assets/scenes/hebu-bridgehead.webp` 挪走、清存档刷新、选河埠提交 → 面板显示「游戏没有启动。场景图加载失败：assets/scenes/hebu-bridgehead.webp」，无黑屏；文件已搬回。
+- 人眼四（连点）：连发两次 `submit` → 一个画布、一个 `window.game`、进 `bridgehead`，没有第二只猫。
+- 浏览器实测：选环线提交后 `scene = corner`、`profile.city = huanxian`、`perches 6 / spots 6 / pickups 6`；河埠存档下 `eggText` = 「这一路都摸遍了。」。
+- `doc_check` 设计档 + RTM → PASS。
+
+**偏离与清单外**
+
+- `src/main.js` 的提交处理多了一个同步置位的 `starting` 标志：原设计只写「按钮 disabled」，但已经排进队列的第二次 `submit` 照样会跑，真会起两个 Game。评审意见指出的就是这个洞。
+- 三座城的坐标经过三次返工：`hebu-wharf`、`hebu-waterlane` 前两版水面吃掉前景，地面带只剩 248–583px 中的一小块，重出后用整幅石板。
+- 台账新记 **#10**（城 id 回写策略，条件触发），见收口行。
+
+**代码评审第 1 轮后的返修**
+
+报告在传输中被截断，回来的是评审逐项分析的原文（没有那行 VERDICT）。其中的每条发现我都回到代码里复验过，复验成立才改；下面的读数都是改前真跑出来的。
+
+| 发现 | 处置 |
+|---|---|
+| 河埠头 `entry.left` / `entry.right` 反了 | 换回 `left: 0.74`、`right: 0.26`（与桥头、水巷深处同一个朝向）；新增 `CITY 1-7` 拿十二个场景一起量 |
+| 梯坎坡底两只麻雀贴着开局出生点（43 / 129 像素） | 挪到 `y 0.74 / 0.75`，与出生点 272 / 281 像素；`PET 3-11` 补「出生点」这一支 |
+| 河埠桥头一只麻雀离出生点 104 像素 | `y 0.85 → 0.76`，拉开到 246 像素 |
+| 河埠桥头「鱼鳞」离出生点 44 像素（小于 60 的拾取半径） | 挪到 `(0.33, 0.93)`，拉开到 207 像素；同一支用例一并守 |
+| 设计档没写 `picked` 的 id 带场景前缀 | §9.2 与 §10.2 补上键形 `场景id:物品id`，并写明为什么必要（`bottlecap` 三座城各有一只） |
+| 选城那一步（`main.js` 里写 `city`）没有任何用例走过 | 抽成 `save.js` 的 `adoptProfile`，`main.js` 调它；`CITY 1-6` 直接跑这个纯函数 |
+| 落脚点 `scale` 出现 0.72 / 0.74，超出设计档写的 0.55–0.7 | 设计档放宽到 0.55–0.75，并写明这是校准容错带、不是可全局套的系数 |
+| 存档失败的提示写进马上就被藏起来的领养卡 | `Game` 接 `storeOk`，`main.js` 把领养那次写盘的结果传进去——HUD 立刻显示，不用等第一次落档 |
+| `city.test.mjs` 的猫是模块级共享对象，被构造里的 `placeAt` 改写 | 改成 `newPet()` 工厂，每次一只；初始坐标给 `NaN`，让构造自己落出生点 |
+| 城的 id 重名没人拦（`cityOf` 会静默取第一座） | 新增 `assertUniqueCityIds`，在 `main.js` 启动流程里与场景 id 闸并排调用 |
+| `_drawHud` 传了 `sceneName`，`drawHud` 根本没解构它 | 删掉这个入参 |
+
+**红侧读数（每条都真跑过，改回即绿）**
+
+- `CITY 1-7`：河埠头换回反的入口 → `河埠·河埠头 的左右入口反了：left 在 0.26、right 在 0.74，往右走应该落在左边那个点`
+- `PET 3-11`（麻雀）：梯坎坡底 `stairs-1` 换回 `y 0.88` → `梯坎·坡底 离开局出生点 43 像素就有一只麻雀，一开局就飞`
+- `PET 3-11`（小物件）：鱼鳞换回 `(0.48, 0.9)` → `河埠·桥头 的鱼鳞离开局出生点只有 44 像素，开局第一帧就自动叼走了`
+- `CITY 1-1`（城 id 闸）：把抛错那句话改一个词 → `两座城共用一个 id，该抛而不是静默取第一座`
+
+修完 `node --test test\integration\` → **60 / 60 通过**。
+
 ## §6 验证与收口（父代理）
+
+**收口（2026-12-01）**
+
+**本批交付**：三座城的场景数据与九张实拍图（`src/scene/cities/` 下三个新档、`assets/scenes/` 下九张成品图），以及选城入口（`src/main.js` 的 `renderCityPicker` + `index.html` 的 `#city-row`）。交通工具按 §2 的声明留给下一批。
+
+**验证（收口行）**：`node --test test\integration\` → 60 / 60 通过。`doc_check` 设计档与 RTM → PASS。
+
+**设计评审**：三轮，最后一轮 VERDICT: pass（§3 轮次 3）。
+
+**代码评审**：两轮，最后一轮 10 条全部 Fixed、未决 0、无新增问题（§3 轮次 4）。
+
+**文档同步**：设计档 §5.1 四座城逐一点名、§9.1 选城与存档里的城、§9.2 的 `picked` 与 `city` 键形、§10.1 出生点、§10.2 彩蛋句按城、§11 删掉「另外三座城缺照片」那句；`test/RTM.md` 补 CITY 1-3 至 CITY 1-7 五行。
+
+**台账**：#7 在途 → 待核销 → 已核销。
+
+**新债**：本批无新债。台账 #10（城 id 回写策略）是上一批记的条件触发债，不在本批。
+
+**冻结**：本档收口之后要改只能新开一批。

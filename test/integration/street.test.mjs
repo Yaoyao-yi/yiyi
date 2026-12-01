@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Game, EGG_TEXT } from '../../src/game/game.js';
+import { Game, EGG_TEXT, SPAWN } from '../../src/game/game.js';
 import { PICK_RADIUS } from '../../src/game/pickups.js';
 import { SPARROW_SCARE } from '../../src/game/sparrows.js';
 import {
@@ -13,6 +13,8 @@ import {
 } from '../../src/game/save.js';
 
 const SCENES = CITIES[0].scenes;
+// 「每个场景」在四座城铺开之后就是十二个。只盯默认城等于把新三座城放养
+const ALL_SCENES = CITIES.flatMap((c) => c.scenes);
 
 const petData = JSON.parse(
   fs.readFileSync(new URL('../../assets/pets/cat/pet.json', import.meta.url), 'utf8'),
@@ -243,7 +245,7 @@ test('PET 3-11 每个场景的拾取物与麻雀都够得着，开局不惊鸟',
   const g = newGame();
   const m = g.edgeMargin();
 
-  for (const sc of SCENES) {
+  for (const sc of ALL_SCENES) {
     for (const p of sc.pickups) {
       const at = toPx(p);
       const c = clampToGround(sc, at.x, at.y, m);
@@ -270,6 +272,28 @@ test('PET 3-11 每个场景的拾取物与麻雀都够得着，开局不惊鸟',
           `${sc.name} 从 ${side} 进场，落点离 ${s.id} 只有 ${d.toFixed(0)} 像素，一进图麻雀就飞`,
         );
       }
+    }
+  }
+
+  // 开局的出生点也算一次落地：Game 一起来就把猫放在 SPAWN，而每座城的进门那张图
+  // 就是这张。麻雀或小物件贴着它，玩家一开局就看见鸟全飞、或还没看见就先叼走一件
+  const sp = toPx(SPAWN);
+  for (const city of CITIES) {
+    const sc = city.scenes[0];
+    const at = clampToGround(sc, sp.x, sp.y, m);
+    for (const s of sc.sparrows) {
+      const d = Math.hypot(at.x - toPx(s).x, at.y - toPx(s).y);
+      assert.ok(
+        d > SPARROW_SCARE,
+        `${city.name}·${sc.name} 离开局出生点 ${d.toFixed(0)} 像素就有一只麻雀，一开局就飞`,
+      );
+    }
+    for (const p of sc.pickups) {
+      const d = Math.hypot(at.x - toPx(p).x, at.y - toPx(p).y);
+      assert.ok(
+        d > PICK_RADIUS,
+        `${city.name}·${sc.name} 的${p.name}离开局出生点只有 ${d.toFixed(0)} 像素，开局第一帧就自动叼走了`,
+      );
     }
   }
 });

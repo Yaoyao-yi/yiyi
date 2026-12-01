@@ -2,7 +2,7 @@ import {
   SCENE, SCENE_EDGE, SPOT_REARM, SPOT_RADIUS, PERCH_HIT,
   toPx, clampToGround, neighborOf,
 } from '../scene/scenes.js';
-import { DEFAULT_CITY } from '../scene/cities/index.js';
+import { DEFAULT_CITY, cityOf } from '../scene/cities/index.js';
 import { Weather, drawWeatherBack, drawWeatherFront } from '../scene/weather.js';
 import { createSparrows, updateSparrows, drawSparrows } from './sparrows.js';
 import { createPickups, collectPickups, drawPickups } from './pickups.js';
@@ -32,6 +32,9 @@ const SPEED = 250;           // 逻辑像素/秒
 export const BASE_HEIGHT = 390; // 地面上的基准姿态高度（逻辑像素），占屏高约两成
 
 export const ARRIVE_DIST = 6;
+// 开局出生点（归一化坐标）：Game 起来时宠物没带坐标就放这儿。
+// 单独起个名，是因为数据作者要拿它量麻雀与小物件的安全距离（见 streets 用例 PET 3-11）
+export const SPAWN = { x: 0.5, y: 0.88 };
 export const HAPPY_MS = 1500;
 const BUBBLE_MS = 3200;
 const PRINT_EVERY = 40;
@@ -42,7 +45,7 @@ export { PERCH_HIT };
 
 // 游戏只做逻辑，DOM 事件由 main.js 翻译成逻辑坐标后调进来。
 export class Game {
-  constructor({ ctx, W, H, pet, scenes = DEFAULT_CITY.scenes, profile = null, onSave = null, rnd = Math.random }) {
+  constructor({ ctx, W, H, pet, scenes = DEFAULT_CITY.scenes, profile = null, onSave = null, storeOk = true, rnd = Math.random }) {
     this.ctx = ctx;
     this.W = W;
     this.H = H;
@@ -52,9 +55,11 @@ export class Game {
     this.rnd = rnd;
 
     this.profile = profile ?? emptyProfile();
+    // 彩蛋那句话跟着玩家所在的城走：井巷说巷子，环线说街
+    this.eggText = cityOf(this.profile.city).egg ?? EGG_TEXT;
     this.onSave = onSave;
     this.mood = clampMood(this.profile.mood);
-    this.storeOk = true;
+    this.storeOk = storeOk;
     this._walkSinceMood = 0;
     this.heartUntil = 0;
     this._nextHeartAt = 0;
@@ -111,7 +116,7 @@ export class Game {
 
     // 宠物没带坐标时放到出生点；带了就尊重调用方（用例要自己摆位置）
     if (!Number.isFinite(pet.x) || !Number.isFinite(pet.y)) {
-      placeAt(this, { x: 0.5, y: 0.88 });
+      placeAt(this, SPAWN);
     }
   }
 
@@ -421,7 +426,7 @@ export class Game {
 
     if (this.pickups.every((p) => p.taken)) {
       this._eggUntil = this.time + EGG_MS;
-      this.bubble = { text: EGG_TEXT, until: this.time + BUBBLE_MS };
+      this.bubble = { text: this.eggText, until: this.time + BUBBLE_MS };
       this.happyUntil = this.time + HAPPY_MS;
     }
     this._persist();
@@ -466,7 +471,6 @@ export class Game {
       storeOk: this.storeOk,
       picked: this.pickups.filter((p) => p.taken).length,
       total: this.pickups.length,
-      sceneName: this.scene.name,
     });
   }
 }

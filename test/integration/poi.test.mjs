@@ -8,6 +8,8 @@ import {
 import { CITIES } from '../../src/scene/cities/index.js';
 
 const SCENES = CITIES[0].scenes;
+// 「每个场景」在四座城铺开之后就是十二个。只盯默认城等于把新三座城放养
+const ALL_SCENES = CITIES.flatMap((c) => c.scenes);
 
 const petData = JSON.parse(
   fs.readFileSync(new URL('../../assets/pets/cat/pet.json', import.meta.url), 'utf8'),
@@ -97,7 +99,7 @@ test('PET 2-4 打开页面时不会自动触发任何兴趣点', () => {
 
 test('PET 2-5 每个场景的兴趣点，宠物都走得到', () => {
   const g = newGame();
-  for (const sc of SCENES) {
+  for (const sc of ALL_SCENES) {
     for (const s of sc.spots) {
       const p = toPx(s);
       // 按游戏里的夹取规则算真实能站到的地方，再看它在不在触发半径内

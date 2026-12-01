@@ -19,6 +19,8 @@ import {
 } from '../../src/game/save.js';
 
 const SCENES = CITIES[0].scenes;
+// 「每个场景」在四座城铺开之后就是十二个。只盯默认城等于把新三座城放养
+const ALL_SCENES = CITIES.flatMap((c) => c.scenes);
 
 const petData = JSON.parse(
   fs.readFileSync(new URL('../../assets/pets/cat/pet.json', import.meta.url), 'utf8'),
@@ -185,7 +187,7 @@ test('SAVE 1-8 同一个点再来，说下一句话；说完一轮回到第一�
 test('SAVE 1-9 同一场景内的点位互不重叠，且都在宠物走得到的地方', () => {
   const g = newGame();
 
-  for (const sc of SCENES) {
+  for (const sc of ALL_SCENES) {
     assert.ok(sc.spots.length >= 2 && sc.spots.length <= 3, `${sc.name} 的点位数应为 2–3`);
 
     for (let i = 0; i < sc.spots.length; i++) {

@@ -1,8 +1,10 @@
 import { loadPet } from './game/pet.js';
 import { Game } from './game/game.js';
 import { SCENE, loadSceneImage } from './scene/scenes.js';
-import { CITIES, cityOf, assertUniqueSceneIds } from './scene/cities/index.js';
-import { readSave, writeSave, clearSave, normalizeName, isAdopted } from './game/save.js';
+import { CITIES, cityOf, assertUniqueCityIds, assertUniqueSceneIds } from './scene/cities/index.js';
+import {
+  readSave, writeSave, clearSave, isAdopted, adoptProfile,
+} from './game/save.js';
 
 const { w: W, h: H } = SCENE;
 
@@ -79,9 +81,9 @@ function renderCityPicker(picked, onChange) {
   }
 }
 
-function startGame({ pet, scenes }) {
+function startGame({ pet, scenes, storeOk }) {
   game = new Game({
-    ctx, W, H, pet, scenes, profile,
+    ctx, W, H, pet, scenes, profile, storeOk,
     onSave: (p) => {
       const res = writeSave(p);
       // 写不进去不打断游戏：画布左上角会一直挂着提示，别让人白玩一场
@@ -99,6 +101,8 @@ async function main() {
   // 场景 id 是存档里到访次数的前半截键：重名会把两座城的进度串成一份。
   // 这句在 try 里跑，数据写错时玩家停在那块失败面板上，而不是黑着屏继续玩
   assertUniqueSceneIds(CITIES);
+  // 城 id 是存档里「在哪座城」那个值，重名会让读存档静默取第一座
+  assertUniqueCityIds(CITIES);
 
   const pet = await loadPet('assets/pets/cat/pet.json', 'assets/pets/cat/');
 
@@ -120,22 +124,25 @@ async function main() {
   adoptCard.hidden = false;
   nameInput.focus();
 
+  // 加载期间可能再来一次 submit（回车、或者已经排进队列的那一次）：
+  // 用一个同步置位的标志拦住，不然会起两个 Game——两套计时器、两只猫
+  let starting = false;
   adoptCard.addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    // 场景图是异步加载的：按钮先关掉，免得连点两下起两个 Game
+    if (starting) return;
+    starting = true;
+    // 按钮也一起关掉：让玩家看得见「在做事了」，也断掉再点一次的念头
     goBtn.disabled = true;
     goBtn.textContent = '正在进城…';
     try {
       const scenes = await loadCityScenes(picked);
-      profile = {
-        ...profile,
-        name: normalizeName(nameInput.value),
-        adoptedAt: new Date().toISOString(),
-        city: picked.id,
-      };
+      profile = adoptProfile(profile, {
+        name: nameInput.value, cityId: picked.id, now: new Date().toISOString(),
+      });
       const res = writeSave(profile);
       if (!res.ok) noteStorage('这台浏览器存不住进度，关掉页面就没了。');
-      startGame({ pet, scenes });
+      // 存档没写成也要把「存不住」带到画面上：那张卡马上就藏了，写在卡里等于没写
+      startGame({ pet, scenes, storeOk: res.ok });
     } catch (err) {
       fail(err);
     }

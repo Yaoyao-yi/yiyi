@@ -68,7 +68,7 @@
 | PET 3-8 | 重走已捡过的位置 | 物件不再出现，不重复计数 | 同上 | test/integration/street.test.mjs |
 | PET 3-9 | 捡齐八件 | 弹出「这条巷子让我走遍了」，起一阵心形 | 同上 | test/integration/street.test.mjs |
 | PET 3-10 | 旧存档没有 picked 字段 | 照常读出这只猫，按「都没捡」开始；字段类型不对仍判坏档 | 需求「四」领养一只宠物 | test/integration/street.test.mjs |
-| PET 3-11 | 每个场景的拾取物、麻雀与进场落点 | 拾取物与麻雀都够得着；任一进场落点都不会一落地就惊飞麻雀 | 需求「四」街上有活物 | test/integration/street.test.mjs |
+| PET 3-11 | 每个场景的拾取物、麻雀、进场落点与开局出生点 | 拾取物与麻雀都够得着；任一进场落点都不会一落地就惊飞麻雀；每座城进门那张图的麻雀与小物件都离开局出生点足够远（不惊鸟、不会没看见就自动叼走） | 需求「四」街上有活物 | test/integration/street.test.mjs |
 
 运行：`node --test test/integration/street.test.mjs`
 
@@ -92,9 +92,13 @@
 
 | 用例编号 | 评估对象 | 业务可观察结果 | 服务需求 | 用例档 |
 |---|---|---|---|---|
-| CITY 1-1 | cities/index.js 的 assertUniqueSceneIds 与注册表 | 数据里两个场景重名时，加载抛错、消息点名两处；改回不重名则正常进井巷巷口 | 需求「三」第 4 条（做三四座城，场景 id 不许撞） | test/integration/city.test.mjs |
+| CITY 1-1 | cities/index.js 的 assertUniqueSceneIds、assertUniqueCityIds 与注册表 | 场景重名时加载抛错、消息点名两处；城 id 重名同理；两者都不撞时正常进井巷巷口 | 需求「三」第 4 条（做三四座城，场景 id 不许撞） | test/integration/city.test.mjs |
 | CITY 1-2 | normalizeProfile 与 cityOf | 用上一版存档打开，不判坏档、落在井巷、猫在原位；存档已带 city 时原样读回；city 写成不存在的值时落默认城，不抛 | 需求「四」第 1 条（领养一只宠物） | test/integration/city.test.mjs |
 | CITY 1-3 | CITIES 注册表与每座城的第一张场景图 | 每座城都有名字、名字不重、第一个场景的图在盘——选城卡片靠这三样渲染缩略图 | 需求「三」第 4 条（做三四座城，城市名自造） | test/integration/city.test.mjs |
+| CITY 1-4 | 每座城的彩蛋句：集齐这座城的全部小物件时弹哪句话 | 每座城各有一句、互不重复、按玩家所在城取用；井巷那句与上一版逐字相同 | 需求「四」第 8 条（街上有可捡的小东西） | test/integration/city.test.mjs |
+| CITY 1-5 | 每座城的 scenes 顺序与 Game 的起点 | 卡片上选哪座城，进城看到的就是卡片上那张缩略图：巷口／坡底／桥头／街角，不是尽头 | 需求「四」第 1 条（领养宠物时选城）、需求「三」第 4 条 | test/integration/city.test.mjs |
+| CITY 1-6 | 选城那一步（save.js 的 adoptProfile）、Game 落档时写出的 profile、存档层往返 | 选了环线，档案里就是 huanxian（不是「环线」这个显示名），读回来还是 huanxian；刷新后按它取城，人还在环线 | 需求「四」第 1 条（领养宠物时选城） | test/integration/city.test.mjs |
+| CITY 1-7 | 十二个场景的 entry.left / entry.right | 每个场景的入口都朝着对面：往右走落在左边那个点、往左走落在右边那个点，换图不像被传送了一下 | 需求「三」第 4 条（一城多场景，走到边缘换图） | test/integration/city.test.mjs |
 
 运行：`node --test test/integration/city.test.mjs`
 

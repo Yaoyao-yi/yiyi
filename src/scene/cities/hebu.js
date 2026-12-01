@@ -12,6 +12,7 @@
 export const hebu = {
   id: 'hebu',
   name: '河埠',
+  egg: '这一路都摸遍了。',
   scenes: [
     {
       id: 'bridgehead',
@@ -30,11 +31,11 @@ export const hebu = {
         { id: 'paved', name: '廊前石板', x: 0.28, y: 0.84, texts: ['石板缝里长着草，细细的。', '刚才有人在这儿晒过豆子。'] },
       ],
       sparrows: [
-        { id: 'bridgehead-1', x: 0.35, y: 0.85 },
+        { id: 'bridgehead-1', x: 0.42, y: 0.76 },
         { id: 'bridgehead-2', x: 0.7, y: 0.78 },
       ],
       pickups: [
-        { id: 'fishscale', name: '鱼鳞', x: 0.48, y: 0.9 },
+        { id: 'fishscale', name: '鱼鳞', x: 0.33, y: 0.93 },
         { id: 'rope', name: '麻绳头', x: 0.3, y: 0.91 },
       ],
     },
@@ -45,7 +46,7 @@ export const hebu = {
       image: 'assets/scenes/hebu-wharf.webp',
       // 石板路铺满画面下部，河道与对岸在上半部
       ground: { x0: 0.03, x1: 0.97, y0: 0.72, y1: 0.95 },
-      entry: { left: { x: 0.26, y: 0.88 }, right: { x: 0.74, y: 0.88 } },
+      entry: { left: { x: 0.74, y: 0.88 }, right: { x: 0.26, y: 0.88 } },
       shelter: { x: 0.18, y: 0.86 },
       perches: [
         { id: 'bow', name: '乌篷船头', x: 0.7, y: 0.468, scale: 0.7, texts: ['船一晃，我也跟着晃。', '舱里有人烧水，一股柴火味。'] },
@@ -78,7 +79,7 @@ export const hebu = {
         { id: 'laneend', name: '巷底', x: 0.68, y: 0.9, texts: ['巷子到这儿就没了，前面是水。', '远处的桥，看着近，走起来远。'] },
         { id: 'boatmoor', name: '泊船处', x: 0.26, y: 0.88, texts: ['这船靠得近，跳板搭在石头上。', '水拍着岸，一下，一下。'] },
       ],
-      sparrows: [{ id: 'waterlane-1', x: 0.72, y: 0.87 }],
+      sparrows: [{ id: 'waterlane-1', x: 0.55, y: 0.86 }],
       pickups: [
         { id: 'petal', name: '落花', x: 0.36, y: 0.91 },
         { id: 'paintchip', name: '船漆片', x: 0.62, y: 0.94 },

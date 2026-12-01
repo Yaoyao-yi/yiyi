@@ -10,6 +10,7 @@
 export const tikan = {
   id: 'tikan',
   name: '梯坎',
+  egg: '这坡我爬上来了。',
   scenes: [
     {
       id: 'stairs',
@@ -28,8 +29,8 @@ export const tikan = {
         { id: 'crates', name: '饮料箱旁', x: 0.74, y: 0.85, texts: ['箱子堆得比我高。', '有个瓶盖滚出来了。'] },
       ],
       sparrows: [
-        { id: 'stairs-1', x: 0.3, y: 0.88 },
-        { id: 'stairs-2', x: 0.58, y: 0.83 },
+        { id: 'stairs-1', x: 0.46, y: 0.74 },
+        { id: 'stairs-2', x: 0.62, y: 0.75 },
       ],
       pickups: [
         { id: 'bottlecap', name: '瓶盖', x: 0.62, y: 0.9 },
@@ -54,8 +55,8 @@ export const tikan = {
         { id: 'treebase', name: '树根旁', x: 0.72, y: 0.86, texts: ['树根把地砖顶起来了。', '有人在树底下丢了个烟头。'] },
       ],
       sparrows: [
-        { id: 'platform-1', x: 0.44, y: 0.685 },
-        { id: 'platform-2', x: 0.3, y: 0.88 },
+        { id: 'platform-1', x: 0.44, y: 0.74 },
+        { id: 'platform-2', x: 0.55, y: 0.88 },
       ],
       pickups: [
         { id: 'brickchip', name: '碎砖', x: 0.45, y: 0.9 },
@@ -76,8 +77,8 @@ export const tikan = {
         { id: 'eave', name: '瓦屋檐', x: 0.19, y: 0.325, scale: 0.6, texts: ['瓦是凉的，缝里长了草。', '从这儿能看见整条巷子。'] },
       ],
       spots: [
-        { id: 'lane', name: '巷子中间', x: 0.48, y: 0.83, texts: ['巷子到头了，前面没路。', '远处那盏路灯白天也亮着。'] },
-        { id: 'shopfront', name: '门槛边', x: 0.28, y: 0.85, texts: ['门里黑，我看了半天没看懂卖的什么。', '门槛被踩出一道凹。'] },
+        { id: 'lane', name: '巷子中间', x: 0.5, y: 0.92, texts: ['巷子到头了，前面没路。', '远处那盏路灯白天也亮着。'] },
+        { id: 'shopfront', name: '门槛边', x: 0.28, y: 0.8, texts: ['门里黑，我看了半天没看懂卖的什么。', '门槛被踩出一道凹。'] },
       ],
       sparrows: [{ id: 'toplane-1', x: 0.42, y: 0.79 }],
       pickups: [

@@ -28,6 +28,16 @@ export function isAdopted(profile) {
   return Boolean(profile && typeof profile.name === 'string' && profile.name.trim());
 }
 
+/**
+ * 领养：把玩家填的名字与选中的城并进档案，不落盘。
+ *
+ * 单独抽出来，是为了让「卡片上点的那座城 → 存档里那个值」这一步能被用例直接跑。
+ * 留在 main.js 里的话只能验到「落档那半边」，写成 picked.name 也照样绿。
+ */
+export function adoptProfile(profile, { name, cityId, now }) {
+  return { ...profile, name: normalizeName(name), adoptedAt: now, city: cityId };
+}
+
 function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }

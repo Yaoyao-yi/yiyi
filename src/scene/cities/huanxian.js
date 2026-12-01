@@ -9,6 +9,7 @@
 export const huanxian = {
   id: 'huanxian',
   name: '环线',
+  egg: '这条街我逛完了。',
   scenes: [
     {
       id: 'corner',
@@ -23,8 +24,8 @@ export const huanxian = {
         { id: 'planter', name: '花坛沿', x: 0.4, y: 0.605, scale: 0.62, texts: ['花坛里的土是干的。', '沿儿窄，但我蹲得住。'] },
       ],
       spots: [
-        { id: 'crossing', name: '路沿边', x: 0.46, y: 0.72, texts: ['灯一变，人就哗地过来了。', '地上那几条白线，被踩得发灰。'] },
-        { id: 'kioskside', name: '报刊亭前', x: 0.66, y: 0.76, texts: ['摊子上摊着今天的报纸。', '亭子底下比别处凉。'] },
+        { id: 'crossing', name: '路沿边', x: 0.44, y: 0.7, texts: ['灯一变，人就哗地过来了。', '地上那几条白线，被踩得发灰。'] },
+        { id: 'kioskside', name: '报刊亭前', x: 0.68, y: 0.76, texts: ['摊子上摊着今天的报纸。', '亭子底下比别处凉。'] },
       ],
       sparrows: [{ id: 'corner-1', x: 0.55, y: 0.74 }],
       pickups: [
@@ -46,7 +47,7 @@ export const huanxian = {
         { id: 'box', name: '配电箱顶', x: 0.89, y: 0.585, scale: 0.66, texts: ['箱子里嗡嗡响，暖的。', '贴了张告示，角翘起来了。'] },
       ],
       spots: [
-        { id: 'mid', name: '桥面中段', x: 0.45, y: 0.76, texts: ['走到桥中间，风最大。', '整条路的灯，一盏一盏亮起来。'] },
+        { id: 'mid', name: '桥面中段', x: 0.5, y: 0.74, texts: ['走到桥中间，风最大。', '整条路的灯，一盏一盏亮起来。'] },
         { id: 'glassside', name: '玻璃护栏边', x: 0.26, y: 0.82, texts: ['玻璃上全是手印和灰。', '我的影子映在上面，比我还大。'] },
       ],
       sparrows: [

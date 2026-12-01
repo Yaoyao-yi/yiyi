@@ -23,6 +23,7 @@
 export const jingxiang = {
   id: 'jingxiang',
   name: '井巷',
+  egg: '这条巷子让我走遍了。',
   scenes: [
     {
       id: 'mouth',
