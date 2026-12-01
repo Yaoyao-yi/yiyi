@@ -1,0 +1,48 @@
+{
+  "id": "dog",
+  "name": "柯基",
+  "reference": "base",
+  "poses": {
+    "base": {
+      "file": "base.png",
+      "w": 783,
+      "h": 792,
+      "anchorX": 492,
+      "anchorY": 775,
+      "scale": 1
+    },
+    "back": {
+      "file": "back.png",
+      "w": 549,
+      "h": 878,
+      "anchorX": 218,
+      "anchorY": 861,
+      "scale": 0.92
+    },
+    "sit": {
+      "file": "sit.png",
+      "w": 743,
+      "h": 1037,
+      "anchorX": 445,
+      "anchorY": 1020,
+      "scale": 0.72
+    },
+    "sleep": {
+      "file": "sleep.png",
+      "w": 1108,
+      "h": 641,
+      "anchorX": 847,
+      "anchorY": 624,
+      "scale": 0.66
+    },
+    "happy": {
+      "file": "happy.png",
+      "w": 707,
+      "h": 986,
+      "anchorX": 531,
+      "anchorY": 969,
+      "scale": 0.8
+    }
+  },
+  "size": 1.05
+}

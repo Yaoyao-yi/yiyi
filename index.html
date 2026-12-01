@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>宠物城市 · 试验场</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0f1318; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  #game { display: block; touch-action: none; }
+  [hidden] { display: none !important; }
+  #hint {
+    position: fixed; left: 12px; bottom: 10px;
+    color: #7e8b99; font: 13px/1.5 system-ui, "Microsoft YaHei", sans-serif;
+    pointer-events: none; user-select: none;
+  }
+  /* 右上角两个胶囊：重新领养在上，存一张图在它下面一行 */
+  #readopt, #share {
+    position: fixed; right: 12px;
+    padding: 8px 14px; border-radius: 999px; cursor: pointer;
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(20,24,30,0.55); color: #cfd8e3;
+    font: 13px/1 system-ui, "Microsoft YaHei", sans-serif;
+  }
+  #readopt { top: 12px; }
+  #share { top: 50px; }
+  #readopt:hover, #share:hover { background: rgba(20,24,30,0.82); }
+
+  /* 领养卡用 DOM 而不是画布：输入框要接中文输入法，画布上自绘 IME 做不到和系统一致 */
+  #adopt {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(10,14,18,0.72); backdrop-filter: blur(3px);
+  }
+  #adopt .card {
+    width: min(86vw, 360px); padding: 22px 22px 20px; box-sizing: border-box;
+    max-height: 92vh; overflow-y: auto;
+    border-radius: 20px; text-align: center;
+    background: #1b222b; border: 1px solid rgba(255,255,255,0.10);
+    box-shadow: 0 18px 40px rgba(0,0,0,0.45);
+    color: #e8eef6; font: 15px/1.6 system-ui, "Microsoft YaHei", sans-serif;
+  }
+  #pet-preview { width: 128px; height: auto; display: block; margin: 0 auto 4px; }
+  #adopt .label { margin: 14px 0 8px; font-size: 13px; color: #9fb0c2; }
+  #city-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  /* 三只宠物一行：列数写死，不按 PETS.length 算——卡片上有几只是一道排版决定 */
+  #pet-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .city {
+    position: relative; padding: 0; overflow: hidden; cursor: pointer;
+    border: 2px solid rgba(255,255,255,0.12); border-radius: 10px;
+    background: #0e1319; aspect-ratio: 3 / 4;
+  }
+  .city img { width: 100%; height: 100%; object-fit: cover; opacity: 0.7; display: block; }
+  /* 宠物是透明底的贴图：cover 的裁切会把睡姿那张的尾巴切掉。只改这一条，其余照 .city */
+  .city.pet img { object-fit: contain; }
+  .city span {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 0 4px;
+    background: linear-gradient(transparent, rgba(0,0,0,0.82));
+    color: #e8eef6; font: 11px/1.2 system-ui, "Microsoft YaHei", sans-serif;
+  }
+  .city[aria-checked="true"] { border-color: #e8a33d; }
+  .city[aria-checked="true"] img { opacity: 1; }
+  .city:focus-visible { outline: 2px solid #5b9cf5; outline-offset: 2px; }
+  #adopt .lead { margin: 0 0 16px; font-size: 17px; color: #f3e9d8; }
+  #pet-name {
+    width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.06);
+    color: #f4f8fc; font: 16px/1.2 system-ui, "Microsoft YaHei", sans-serif; text-align: center;
+  }
+  #pet-name::placeholder { color: #6d7c8c; }
+  #pet-name:focus { outline: 2px solid #5b9cf5; outline-offset: 1px; }
+  #adopt-go {
+    width: 100%; margin-top: 14px; padding: 13px 0; border: 0; border-radius: 12px;
+    background: #e8a33d; color: #2a1b06; cursor: pointer;
+    font: 600 16px/1 system-ui, "Microsoft YaHei", sans-serif;
+  }
+  #adopt-go:hover { background: #f0b155; }
+  #store-note { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: #ffb4a8; }
+
+  /* 底部面板：线路图与分享图。不做全屏遮罩——点画面任意处就收起来 */
+  #route, #share-panel {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 3;
+    padding: 14px 14px 18px; box-sizing: border-box;
+    background: rgba(16,21,27,0.94);
+    border-top: 1px solid rgba(255,255,255,0.12);
+    backdrop-filter: blur(6px);
+    color: #e8eef6; font: 15px/1.6 system-ui, "Microsoft YaHei", sans-serif;
+  }
+  #route .lead2, #share-panel .lead2 { margin: 0 0 10px; font-size: 14px; color: #9fb0c2; text-align: center; }
+  #route-row {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    max-width: 420px; margin: 0 auto;
+  }
+  #route-close, #share-close {
+    display: block; margin: 12px auto 0; padding: 9px 20px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.22); background: transparent; color: #cfd8e3;
+    font: 13px/1 system-ui, "Microsoft YaHei", sans-serif; cursor: pointer;
+  }
+  #route-close:hover, #share-close:hover { background: rgba(255,255,255,0.08); }
+
+  /* 存一张图：竖图预览 + 保存图片。缩略到屏高一半，竖图本身不裁 */
+  #share-preview {
+    display: block; margin: 0 auto 12px; height: min(46vh, 380px); width: auto;
+    max-width: 100%; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14);
+  }
+  #share-save {
+    display: block; width: fit-content; margin: 0 auto; padding: 10px 24px; border-radius: 999px;
+    background: #e8a33d; color: #2a1b06; text-decoration: none;
+    font: 600 14px/1 system-ui, "Microsoft YaHei", sans-serif;
+  }
+  #share-save:hover { background: #f0b155; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hint">点击地面走过去 · 点它会开心 · 走进光环触发互动 · 走到车站牌子边可以换城 · 1~5 切姿态 · 0 自动 · D 调试</div>
+<button id="readopt" hidden type="button">重新领养</button>
+<button id="share" hidden type="button">存一张图</button>
+
+<form id="adopt" hidden>
+  <div class="card">
+    <img id="pet-preview" src="assets/pets/cat/base.png" alt="一只橘白猫">
+    <p class="lead" id="pet-lead">有只橘白猫在街上等你</p>
+    <p class="label">带哪只回家</p>
+    <div id="pet-row" role="radiogroup" aria-label="带哪只回家"></div>
+    <p class="label">从哪座城开始</p>
+    <div id="city-row" role="radiogroup" aria-label="从哪座城开始"></div>
+    <input id="pet-name" maxlength="8" placeholder="给它起个名字" autocomplete="off" spellcheck="false">
+    <button id="adopt-go" type="submit">带它回家</button>
+    <p id="store-note" hidden></p>
+  </div>
+</form>
+
+<div id="route" hidden aria-label="去哪儿">
+  <p class="lead2">去哪儿？</p>
+  <div id="route-row"></div>
+  <button id="route-close" type="button">先不走</button>
+</div>
+
+<div id="share-panel" hidden aria-label="存一张图">
+  <p class="lead2">这一张，带走。</p>
+  <img id="share-preview" alt="分享图预览">
+  <a id="share-save" download="宠物城市.png">保存图片</a>
+  <button id="share-close" type="button">先不存</button>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
