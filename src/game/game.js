@@ -1,4 +1,5 @@
 import { depthScale, clampToWalkArea, walkPolygon, SPOTS, SPOT_REARM } from '../scene/street.js';
+import { emptyProfile, DEFAULT_NAME } from './save.js';
 
 const SPEED = 250;        // 逻辑像素/秒
 const BASE_HEIGHT = 320;  // 基准姿态在最近处的高度（逻辑像素）
@@ -6,16 +7,34 @@ export const ARRIVE_DIST = 6;       // 距目标这么近就算到达
 export const BACK_VIEW_SLOPE = 0.7;  // 向上分量超过横向分量的这个倍数才用背视图
 export const HAPPY_MS = 1500;        // 摸一下 ∥ 触发兴趣点后保持开心的时长
 const BUBBLE_MS = 3200;             // 头顶气泡停留时长（最后 0.5 秒淡出）
+const MOOD_MIN = 0;
+const MOOD_MAX = 100;
+const MOOD_START = 50;
+export const MOOD_PER_STEP = 1200;   // 走这么多逻辑像素长 1 点心情
+export const MOOD_FIRST_SPOT = 8;    // 第一次到某个点
+export const MOOD_REPEAT_SPOT = 2;   // 重复到达同一个点
+export const MOOD_HAPPY_AT = 80;     // 心情到这个值，停下时会冒爱心
+const HEART_MS = 900;
+const HEART_GAP_MS = 4000;
 
 // 游戏只做逻辑，DOM 事件由 main.js 翻译成逻辑坐标后调进来。
 // 这样换城市美术、写测试都不用碰浏览器。
 export class Game {
-  constructor({ ctx, W, H, pet, scene = null }) {
+  constructor({ ctx, W, H, pet, scene = null, profile = null, onSave = null }) {
     this.ctx = ctx;
     this.W = W;
     this.H = H;
     this.pet = pet;
     this.scene = scene;
+
+    // 存档由外部进出：Game 不碰 localStorage，用例才能用内存假档驱动
+    this.profile = profile ?? emptyProfile();
+    this.onSave = onSave;
+    this.mood = clampMood(this.profile.mood);
+    this.storeOk = true;
+    this._walkSinceMood = 0;
+    this.heartUntil = 0;
+    this._nextHeartAt = 0;
 
     this.target = null;
     this.moveDir = { dx: 0, dy: 0 };
@@ -29,8 +48,12 @@ export class Game {
     this.forcedPose = null;
     this.debug = false;
 
-    // 兴趣点状态跟着游戏实例走，不写回场景数据
-    this.spots = SPOTS.map((s) => ({ ...s, armed: true, visited: false }));
+    // 兴趣点状态跟着游戏实例走，不写回场景数据；到达次数从存档接上，
+    // 于是「说到第几句」和「光环是否变暗」都跟着存档走
+    this.spots = SPOTS.map((s) => {
+      const visits = this.profile.visits[s.id] ?? 0;
+      return { ...s, armed: true, visits, visited: visits > 0 };
+    });
     this.bubble = null;
 
     // 横向余量按**最宽的姿态**算：sleep 比 base 宽出约四成，只按基准姿态
@@ -144,6 +167,7 @@ export class Game {
         this.idleMs = 0;
         this.moveDir = { dx, dy };
         if (Math.abs(dx) > 10) this.facing = dx > 0 ? 1 : -1;
+        this._countWalk(step);
       }
     }
 
@@ -170,6 +194,8 @@ export class Game {
     pet.facing = this.facing;
     // 走路时轻微上下律动；站在原地则归零
     pet.bobY = moving ? Math.sin(this.time / 95) * 6 * depthScale(pet.y) : 0;
+
+    this._updateHearts(moving);
   }
 
   draw() {
@@ -193,27 +219,80 @@ export class Game {
     ctx.restore();
 
     pet.draw(ctx, baseScale);
+    this._drawHearts();
     this._drawBubble();
+    this._drawHud();
 
     if (this.debug) this._drawDebug();
   }
 
-  /** 走到兴趣点附近就触发一次：开心一下 + 头顶一句话 */
+  /** 走到兴趣点附近就触发一次：开心一下 + 头顶一句话 + 长一点心情 */
   _updateSpots() {
     const pet = this.pet;
     for (const spot of this.spots) {
       const d = Math.hypot(pet.x - spot.x, pet.y - spot.y);
       if (spot.armed && d <= spot.radius) {
         spot.armed = false;
+        // 说第几句由「来过几次」决定：第二次来就说第二句，说完一轮回头
+        const pass = spot.visits;
+        spot.visits += 1;
         spot.visited = true;
+        this.profile.visits[spot.id] = spot.visits;
+
         this.happyUntil = this.time + HAPPY_MS;
-        this.bubble = { text: spot.text, until: this.time + BUBBLE_MS };
+        this.bubble = {
+          text: spot.texts[pass % spot.texts.length],
+          until: this.time + BUBBLE_MS,
+        };
+        this._addMood(pass === 0 ? MOOD_FIRST_SPOT : MOOD_REPEAT_SPOT);
+        this._persist();
       } else if (!spot.armed && d > spot.radius * SPOT_REARM) {
         // 走远到 1.25 倍半径才重新武装：站在边界上蹭不会反复触发
         spot.armed = true;
       }
     }
     if (this.bubble && this.time > this.bubble.until) this.bubble = null;
+  }
+
+  /** 走动累计：每够一段距离长一点心情 */
+  _countWalk(step) {
+    this.profile.walked += step;
+    this._walkSinceMood += step;
+    // 用 while 而不是 if：一步跨过好几段时（掉帧、瞬移）不能只长一点
+    while (this._walkSinceMood >= MOOD_PER_STEP) {
+      this._walkSinceMood -= MOOD_PER_STEP;
+      this._addMood(1);
+    }
+  }
+
+  /** 心情只涨不跌：没有下降机制，也没有离线上线惩罚（设计档 9.4） */
+  _addMood(delta) {
+    const before = Math.round(this.mood);
+    this.mood = clampMood(this.mood + delta);
+    this.profile.mood = this.mood;
+    if (Math.round(this.mood) !== before) this._persist();
+  }
+
+  /** 写存档交给外部回调；写失败只记下来，面板上提示，游戏照常跑 */
+  _persist() {
+    if (!this.onSave) return;
+    const res = this.onSave(this.profile);
+    if (res && res.ok === false) this.storeOk = false;
+  }
+
+  /** 心情够高、又站着不动时，隔一会儿冒一颗爱心 */
+  _updateHearts(moving) {
+    if (moving || this.mood < MOOD_HAPPY_AT) {
+      // 走起来就把下一颗心推到现在，停下时才重新起算
+      this._nextHeartAt = Math.max(this._nextHeartAt, this.time);
+      this.heartUntil = 0;
+      return;
+    }
+    if (this.time >= this._nextHeartAt) {
+      this.heartUntil = this.time + HEART_MS;
+      this._nextHeartAt = this.time + HEART_GAP_MS;
+    }
+    if (this.heartUntil && this.time > this.heartUntil) this.heartUntil = 0;
   }
 
   /** 地面光环 + 浮标：告诉玩家这里有个点可以走 */
@@ -319,6 +398,76 @@ export class Game {
     ctx.restore();
   }
 
+  /** 头顶飘起的爱心：心情好、又站着不动时才出现 */
+  _drawHearts() {
+    const { ctx, pet } = this;
+    if (!this.ctx || !this.heartUntil || this.time > this.heartUntil) return;
+
+    const left = this.heartUntil - this.time;
+    const t = 1 - left / HEART_MS;               // 0 → 1，往上飘的过程
+    const alpha = Math.min(1, left / 300);
+    const { cy, ry } = this.bodyBox();
+    const d = depthScale(pet.y);
+    const x = pet.x;
+    const y = cy - ry - 10 * d - t * 54 * d;
+    const s = (16 + 8 * d) * (0.7 + 0.3 * t);
+
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.9;
+    ctx.fillStyle = '#ff6f91';
+    ctx.beginPath();
+    ctx.moveTo(x, y + s * 0.9);
+    ctx.bezierCurveTo(x + s * 1.1, y + s * 0.1, x + s * 0.6, y - s * 0.9, x, y - s * 0.3);
+    ctx.bezierCurveTo(x - s * 0.6, y - s * 0.9, x - s * 1.1, y + s * 0.1, x, y + s * 0.9);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** 左上角：名字 + 心情条。存不住进度时多一行说明 */
+  _drawHud() {
+    const { ctx } = this;
+    if (!ctx) return;
+
+    const name = this.profile.name || DEFAULT_NAME;
+    const w = 250;
+    const h = this.storeOk ? 86 : 112;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(24,20,16,0.42)';
+    ctx.beginPath();
+    ctx.roundRect(20, 20, w, h, 16);
+    ctx.fill();
+
+    ctx.fillStyle = '#fff8ec';
+    ctx.font = '30px "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(name, 38, 62);
+
+    const bw = w - 36;
+    const bh = 12;
+    const by = 78;
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.beginPath();
+    ctx.roundRect(38, by, bw, bh, bh / 2);
+    ctx.fill();
+
+    const ratio = clampMood(this.mood) / MOOD_MAX;
+    if (ratio > 0) {
+      ctx.fillStyle = ratio >= MOOD_HAPPY_AT / MOOD_MAX ? '#ff8fa8' : '#ffc861';
+      ctx.beginPath();
+      ctx.roundRect(38, by, Math.max(bh, bw * ratio), bh, bh / 2);
+      ctx.fill();
+    }
+
+    if (!this.storeOk) {
+      ctx.fillStyle = 'rgba(255,214,150,0.92)';
+      ctx.font = '19px "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif';
+      ctx.fillText('这台浏览器存不住进度', 38, 118);
+    }
+    ctx.restore();
+  }
+
   _drawDebug() {
     const { ctx, pet } = this;
     ctx.save();
@@ -354,12 +503,13 @@ export class Game {
 
     const pose = pet.data.poses[this.pose];
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(24, 24, 560, 160);
+    ctx.fillRect(24, 150, 560, 160);
     ctx.fillStyle = '#9ef0b8';
     ctx.font = '26px ui-monospace, Consolas, monospace';
-    ctx.fillText(`pose   ${this.pose}  (${pose.w}x${pose.h})`, 44, 68);
-    ctx.fillText(`anchor ${pose.anchorX}, ${pose.anchorY}  scale ${pose.scale}`, 44, 104);
-    ctx.fillText(`pos    ${pet.x.toFixed(0)}, ${pet.y.toFixed(0)}  idle ${(this.idleMs / 1000).toFixed(1)}s`, 44, 140);
+    ctx.fillText(`pose   ${this.pose}  (${pose.w}x${pose.h})`, 44, 194);
+    ctx.fillText(`anchor ${pose.anchorX}, ${pose.anchorY}  scale ${pose.scale}`, 44, 230);
+    ctx.fillText(`pos    ${pet.x.toFixed(0)}, ${pet.y.toFixed(0)}  idle ${(this.idleMs / 1000).toFixed(1)}s`, 44, 266);
+    ctx.fillText(`mood   ${Math.round(this.mood)}  walked ${Math.round(this.profile.walked)}`, 44, 302);
 
     ctx.restore();
   }
@@ -379,4 +529,10 @@ function wrapText(ctx, text, maxWidth) {
   }
   if (cur) lines.push(cur);
   return lines;
+}
+
+/** 心情夹到 0–100；拿不到数字时用初始值，不让一个坏值把整条心情条画歪 */
+function clampMood(v) {
+  const n = Number.isFinite(v) ? v : MOOD_START;
+  return Math.min(MOOD_MAX, Math.max(MOOD_MIN, n));
 }

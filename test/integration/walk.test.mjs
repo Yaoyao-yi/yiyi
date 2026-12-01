@@ -58,8 +58,9 @@ test('PET 1-2 点击落在可行走区外，被夹到边界', () => {
 });
 
 test('PET 1-3 向画面上方移动时切换成背视图', () => {
-  const g = newGame({ x: 540, y: 1700 });
-  g.pointerDown(540, 950);
+  // 起点避开所有兴趣点：站在光环里会先触发「开心」，把背视图盖掉
+  const g = newGame({ x: 540, y: 1250 });
+  g.pointerDown(540, 700);
   run(g, 0.2);
   assert.equal(g.pose, 'back');
 });

@@ -39,7 +39,7 @@ test('PET 2-1 走进兴趣点范围，弹出气泡并变开心', () => {
   run(g, 0.6);                          // 触发点约在 0.3 秒
 
   assert.ok(g.bubble, '走进范围后应有气泡');
-  assert.equal(g.bubble.text, noodle.text);
+  assert.equal(g.bubble.text, noodle.texts[0], '第一次到达说第一句');
   assert.equal(g.pose, 'happy', `触发后应为开心，实测 ${g.pose}`);
   assert.ok(g.spots.find((s) => s.id === 'noodle').visited, '触发过的点应标记为去过');
 });
@@ -86,7 +86,7 @@ test('PET 2-4 打开页面时不会自动触发任何兴趣点', () => {
   }
 });
 
-test('PET 2-5 三个兴趣点都落在宠物走得到的地方', () => {
+test('PET 2-5 七个兴趣点都落在宠物走得到的地方', () => {
   const g = newGame();
   for (const spot of SPOTS) {
     assert.ok(spot.y >= WALK_AREA.y0 && spot.y <= WALK_AREA.y1, `${spot.name} 的 y 越界`);

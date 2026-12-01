@@ -1,11 +1,16 @@
 import { loadPet } from './game/pet.js';
 import { Game } from './game/game.js';
 import { loadStreetScene, SCENE } from './scene/street.js';
+import { readSave, writeSave, clearSave, normalizeName, isAdopted } from './game/save.js';
 
 const { w: W, h: H } = SCENE;
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+const adoptCard = document.getElementById('adopt');
+const nameInput = document.getElementById('pet-name');
+const storeNote = document.getElementById('store-note');
+const readoptBtn = document.getElementById('readopt');
 
 function fit() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -29,31 +34,87 @@ function fail(err) {
     `素材加载失败，游戏没有启动。\n\n${String(err && err.message ? err.message : err)}</pre>`;
 }
 
-let game;
+function noteStorage(text) {
+  storeNote.textContent = text;
+  storeNote.hidden = false;
+}
+
+// 读一次存档：有猫就直接进游戏，没有（或坏档）就走领养
+const loaded = readSave();
+let profile = loaded.profile;
+let game = null;
+
+function startGame({ pet, scene }) {
+  game = new Game({
+    ctx, W, H, pet, scene, profile,
+    onSave: (p) => {
+      const res = writeSave(p);
+      // 写不进去不打断游戏：画布左上角会一直挂着提示，别让人白玩一场
+      if (!res.ok) noteStorage('这台浏览器存不住进度，关掉页面就没了。');
+      return res;
+    },
+  });
+  window.game = game;
+  game.start();
+  adoptCard.hidden = true;
+  readoptBtn.hidden = false;
+}
+
+async function main() {
+  const assets = {
+    pet: await loadPet('assets/pets/cat/pet.json', 'assets/pets/cat/'),
+    scene: await loadStreetScene('assets/scenes/street-01.webp'),
+  };
+
+  if (isAdopted(profile)) {
+    startGame(assets);
+    return;
+  }
+
+  if (loaded.kind === 'broken') {
+    noteStorage('上次的存档读不出来，已经另存一份原来的数据，我们从新的一只开始。');
+  } else if (loaded.kind === 'nostore') {
+    noteStorage('这台浏览器不允许保存进度，关掉页面这只猫就没了。');
+  }
+
+  adoptCard.hidden = false;
+  nameInput.focus();
+
+  adoptCard.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    profile = {
+      ...profile,
+      name: normalizeName(nameInput.value),
+      adoptedAt: new Date().toISOString(),
+    };
+    const res = writeSave(profile);
+    if (!res.ok) noteStorage('这台浏览器存不住进度，关掉页面就没了。');
+    startGame(assets);
+  });
+}
+
+readoptBtn.addEventListener('click', () => {
+  if (!window.confirm('重新领养会让这只猫和它的进度一起消失，确定吗？')) return;
+  clearSave();
+  window.location.reload();
+});
+
 try {
-  const [pet, scene] = await Promise.all([
-    loadPet('assets/pets/cat/pet.json', 'assets/pets/cat/'),
-    loadStreetScene('assets/scenes/street-01.webp'),
-  ]);
-  game = new Game({ ctx, W, H, pet, scene });
+  await main();
 } catch (err) {
   fail(err);
 }
 
-if (game) {
-  // 浏览器事件在这里翻译成逻辑坐标，游戏本身不碰 DOM
-  canvas.addEventListener('pointerdown', (ev) => {
-    const rect = canvas.getBoundingClientRect();
-    game.pointerDown(
-      ((ev.clientX - rect.left) / rect.width) * W,
-      ((ev.clientY - rect.top) / rect.height) * H,
-    );
-  });
+// 浏览器事件在这里翻译成逻辑坐标，游戏本身不碰 DOM
+canvas.addEventListener('pointerdown', (ev) => {
+  if (!game) return;
+  const rect = canvas.getBoundingClientRect();
+  game.pointerDown(
+    ((ev.clientX - rect.left) / rect.width) * W,
+    ((ev.clientY - rect.top) / rect.height) * H,
+  );
+});
 
-  window.addEventListener('keydown', (ev) => game.handleKey(ev.key));
-
-  game.start();
-
-  // 调试入口
-  window.game = game;
-}
+window.addEventListener('keydown', (ev) => {
+  if (game) game.handleKey(ev.key);
+});

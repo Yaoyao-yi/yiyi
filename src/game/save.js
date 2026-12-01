@@ -1,0 +1,130 @@
+/**
+ * 存档：localStorage 里一个 JSON。Game 本身不碰存储，只通过入参和回调进出，
+ * 这样集成用例能用内存里的假存档驱动，不需要浏览器环境。
+ *
+ * 三条规矩（设计档 9.2）：
+ * - 没有存档 = 正常首次，走领养流程；
+ * - 解析失败 / 字段不对 / 版本不认识 = 原文搬到 broken 键再从空档开始，不静默丢数据；
+ * - 写失败 = 返回 ok:false，由界面提示「存不住进度」，游戏继续跑。
+ */
+
+export const SAVE_KEY = 'petcity.save.v1';
+export const BROKEN_KEY = 'petcity.save.broken';
+export const SAVE_VERSION = 1;
+export const DEFAULT_NAME = '团子';
+export const NAME_MAX = 8;
+
+export function emptyProfile() {
+  return { v: SAVE_VERSION, name: '', adoptedAt: null, visits: {}, mood: 50, walked: 0 };
+}
+
+/** 名字规则：去首尾空白、截到 8 字、留空用默认名。截断而不报错——输入框就在眼前 */
+export function normalizeName(raw) {
+  return String(raw ?? '').trim().slice(0, NAME_MAX) || DEFAULT_NAME;
+}
+
+export function isAdopted(profile) {
+  return Boolean(profile && typeof profile.name === 'string' && profile.name.trim());
+}
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** 校验并修正一份解出来的存档；任何一处不合规就返回 null，交给调用方当坏档处理 */
+export function normalizeProfile(raw) {
+  if (!isPlainObject(raw)) return null;
+  if (raw.v !== SAVE_VERSION) return null;
+  if (typeof raw.name !== 'string' || !raw.name.trim()) return null;
+  if (raw.adoptedAt !== null && typeof raw.adoptedAt !== 'string') return null;
+  if (!isPlainObject(raw.visits)) return null;
+  if (typeof raw.mood !== 'number' || !Number.isFinite(raw.mood)) return null;
+  if (typeof raw.walked !== 'number' || !Number.isFinite(raw.walked)) return null;
+
+  const visits = {};
+  for (const [id, n] of Object.entries(raw.visits)) {
+    if (!Number.isInteger(n) || n < 0) return null;
+    visits[id] = n;
+  }
+
+  return {
+    v: SAVE_VERSION,
+    name: raw.name.trim().slice(0, NAME_MAX),
+    adoptedAt: raw.adoptedAt,
+    visits,
+    mood: Math.min(100, Math.max(0, Math.round(raw.mood))),
+    walked: Math.max(0, raw.walked),
+  };
+}
+
+/**
+ * 读存档。kind：
+ *   'ok'      读到了，profile 可用
+ *   'none'    没有存档（首次，或坏档已归档后重新开始）
+ *   'broken'  存档坏了，原文已搬到 BROKEN_KEY
+ *   'nostore' 浏览器不给用 localStorage
+ */
+export function readSave(storage = safeStorage()) {
+  if (!storage) return { kind: 'nostore', profile: emptyProfile() };
+
+  let raw;
+  try {
+    raw = storage.getItem(SAVE_KEY);
+  } catch {
+    return { kind: 'nostore', profile: emptyProfile() };
+  }
+  if (raw == null) return { kind: 'none', profile: emptyProfile() };
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    archiveBroken(storage, raw);
+    return { kind: 'broken', profile: emptyProfile() };
+  }
+
+  const profile = normalizeProfile(parsed);
+  if (!profile) {
+    archiveBroken(storage, raw);
+    return { kind: 'broken', profile: emptyProfile() };
+  }
+  return { kind: 'ok', profile };
+}
+
+/** 坏档不直接删：原文搬到 broken 键，还能人工捞回来。直接删等于把玩家的猫丢了 */
+function archiveBroken(storage, raw) {
+  try {
+    storage.setItem(BROKEN_KEY, raw);
+    storage.removeItem(SAVE_KEY);
+  } catch {
+    // 搬不动就把原文留在原地，下次读到还会再走一次坏档处理
+  }
+}
+
+export function writeSave(profile, storage = safeStorage()) {
+  if (!storage) return { ok: false, reason: 'no-storage' };
+  try {
+    storage.setItem(SAVE_KEY, JSON.stringify(profile));
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, reason: String(err && err.message ? err.message : err) };
+  }
+}
+
+export function clearSave(storage = safeStorage()) {
+  if (!storage) return;
+  try {
+    storage.removeItem(SAVE_KEY);
+  } catch {
+    // 清不掉也没关系：下次读到的仍是旧档，不算数据丢失
+  }
+}
+
+function safeStorage() {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    // 隐私模式下访问 localStorage 本身可能抛
+    return null;
+  }
+}

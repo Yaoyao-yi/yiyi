@@ -28,11 +28,27 @@
 | PET 2-2 | 停在范围内 | 只触发一次，气泡到时消失，不因站着不动重复弹 | 同上 | test/integration/poi.test.mjs |
 | PET 2-3 | 走出范围再回来 | 能再次触发 | 同上 | test/integration/poi.test.mjs |
 | PET 2-4 | 打开页面 | 不自动弹出任何互动 | 同上 | test/integration/poi.test.mjs |
-| PET 2-5 | 兴趣点位置 | 三个点都在宠物走得到的地方，光环与可达区不脱节 | 同上 | test/integration/poi.test.mjs |
+| PET 2-5 | 七个兴趣点位置 | 都在宠物走得到的地方，光环与可达区不脱节 | 同上 | test/integration/poi.test.mjs |
 | PET 2-6 | 触发后的开心时长 | 只开心 1.5 秒，随后回到常态 | 同上 | test/integration/poi.test.mjs |
 
 运行：`node --test test/integration/poi.test.mjs`
 
-## 三、本表不覆盖的部分
+## 三、领养、存档与心情
+
+| 用例编号 | 评估对象 | 业务可观察结果 | 服务需求 | 用例档 |
+|---|---|---|---|---|
+| SAVE 1-1 | 第一次打开（没有存档） | 走领养流程，而不是当成坏档 | 需求「四、玩法范围（第一版）」领养一只宠物 | test/integration/save.test.mjs |
+| SAVE 1-2 | 存下再打开 | 名字、心情、到达次数都还在 | 同上 | test/integration/save.test.mjs |
+| SAVE 1-3 | 存档损坏 | 原文移到 broken 键保留，再从新的一只开始 | 同上 | test/integration/save.test.mjs |
+| SAVE 1-4 | 版本号或字段不对 | 同样判为坏档，不当成可用存档 | 同上 | test/integration/save.test.mjs |
+| SAVE 1-5 | 浏览器存不进去 | 明确报不成功，游戏继续能玩 | 同上 | test/integration/save.test.mjs |
+| SAVE 1-6 | 名字留空或过长 | 留空用默认名，超长截断而不报错 | 同上 | test/integration/save.test.mjs |
+| SAVE 1-7 | 走动与到达兴趣点 | 心情只涨不跌，封顶 100 | 需求「四」宠物心情随走动和互动变化 | test/integration/save.test.mjs |
+| SAVE 1-8 | 同一个点再来 | 说下一句，说完一轮回到第一句 | 同上 | test/integration/save.test.mjs |
+| SAVE 1-9 | 七个兴趣点的布局 | 两两不重叠，且都在宠物走得到的地方 | 需求「四」走到兴趣点触发互动 | test/integration/save.test.mjs |
+
+运行：`node --test test/integration/save.test.mjs`
+
+## 四、本表不覆盖的部分
 
 美术表现类验收——脚底是否踩在同一条线上、纵深缩放看上去自不自然、可行走边界与画面里的路缘是否吻合——靠人眼比对渲染结果，判定方法写在设计档的「七、验收标准」里，不进自动化用例。
