@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Game, ARRIVE_DIST, BASE_HEIGHT, JUMP_MS } from '../../src/game/game.js';
+import { Game, ARRIVE_DIST, AUTONOMY_MS, BASE_HEIGHT, JUMP_MS } from '../../src/game/game.js';
 import { SCENE, SCENES, groundOf, toPx } from '../../src/scene/scenes.js';
 
 const petData = JSON.parse(
@@ -48,7 +48,9 @@ test('PET 1-1 点地面，宠物走到点击位置', () => {
 test('PET 1-2 点击落在地面带外，被夹到边界', () => {
   const g = newGame();
   g.pointerDown(-400, 5000);
-  run(g, 14);
+  // 按到达判据推进，不等固定时长：闲置够久它会自己走开，固定时长会把落点改成别处
+  for (let i = 0; i < 900 && g.target; i++) g.update(1 / 60);
+  assert.equal(g.target, null, '应当已经走到落点');
   assert.ok(insideGround(g, g.pet.x, g.pet.y), `落点 ${g.pet.x},${g.pet.y}`);
   // 走到距目标 ARRIVE_DIST 以内就停，所以不会正好压在边界上
   const a = groundOf(SCENES[0]);
@@ -70,24 +72,24 @@ test('PET 1-4 横向或向下移动仍是正面视图', () => {
   assert.equal(g.facing, 1);
 });
 
-test('PET 1-5 停下 3 秒变坐姿，12 秒变睡姿', () => {
+test('PET 1-5 停下 1.5 秒变坐姿，3 秒变睡姿', () => {
   const g = newGame();
-  run(g, 2.5);
+  run(g, 1);
   assert.equal(g.pose, 'base');
   run(g, 1);
   assert.equal(g.pose, 'sit');
-  run(g, 9);
+  run(g, 2);
   assert.equal(g.pose, 'sleep');
 });
 
-test('PET 1-6 点中宠物变开心，1.5 秒后回到常态', () => {
+test('PET 1-6 点中宠物变开心，1.5 秒后不再是开心', () => {
   const g = newGame();
   const { cx, cy } = g.bodyBox();
   g.pointerDown(cx, cy);
   run(g, 0.3);
   assert.equal(g.pose, 'happy');
-  run(g, 2);
-  assert.equal(g.pose, 'base');
+  run(g, 1.3);
+  assert.notEqual(g.pose, 'happy', `开心该已结束，实测 ${g.pose}`);
 });
 
 test('PET 1-7 走动过程中不会跑出地面带', () => {
@@ -242,7 +244,7 @@ test('PET 1-17 站在高处，脚下的光环不触发、地上的东西也不�
   assert.equal(g.profile.picked.length, 0, '站在高处不该捡起地上的东西');
 });
 
-test('PET 1-18 在高处待够 25 秒，自己跳下来', () => {
+test('PET 1-18 在高处待到没人理，自己跳下来', () => {
   const g = newGame();
   const perch = SCENES[0].perches.find((p) => p.id === 'postbox');
   const at = toPx(perch);
@@ -250,8 +252,9 @@ test('PET 1-18 在高处待够 25 秒，自己跳下来', () => {
   run(g, JUMP_MS / 1000 + 0.1);
   assert.equal(g.perchId, 'mouth:postbox', '前置：应已在邮筒顶上');
 
-  run(g, 23);
-  assert.equal(g.perchId, 'mouth:postbox', '25 秒之内不该自己下来');
+  // 差一秒到点：这时还该稳稳待着
+  run(g, AUTONOMY_MS / 1000 - 1.5);
+  assert.equal(g.perchId, 'mouth:postbox', '还没到点，不该自己下来');
 
   // 一帧一帧往前推，卡在它刚起跳那一帧上
   let dropped = false;
@@ -259,7 +262,7 @@ test('PET 1-18 在高处待够 25 秒，自己跳下来', () => {
     g.update(1 / 60);
     if (g.jump) dropped = true;
   }
-  assert.ok(dropped, '越过 25 秒应当自己跳下来');
+  assert.ok(dropped, '越过没人理的时限应当自己跳下来');
 
   run(g, JUMP_MS / 1000 + 0.1);
   assert.equal(g.perchId, null, '应当已回到地面');

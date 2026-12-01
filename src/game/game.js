@@ -36,11 +36,12 @@ export const JUMP_MS = 450;
 const JUMP_ARC = 280;    // 弧顶离两端的最大高度
 export { PERCH_HIT };
 
-// 猫的一天：站着超过这么久，就自己去找点事做
-export const AUTONOMY_MS = 25000;
-const SLEEP_MS = 12000;
-const SIT_MS = 3000;
-const SLEEP_ON_PERCH_MS = 20000;
+// 猫的一天：闲置超过这么久，就自己去找点事做。
+// 这条与下面三个姿态时限是一条时间线：坐姿、睡姿都必须落在它之前，否则那两个姿态永远看不到
+export const AUTONOMY_MS = 5000;
+const SIT_MS = 1500;
+const SLEEP_MS = 3000;
+const SLEEP_ON_PERCH_MS = 3000;
 
 const FADE_MS = 350;
 

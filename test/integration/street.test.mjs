@@ -130,8 +130,11 @@ test('PET 3-5 雪天走动留下爪印，8 秒后消失', () => {
   run(g, 2);
   assert.ok(g._prints.length > 0, '雪地里走过应当留下爪印');
 
+  // 记下这一趟的爪印逐个比对：闲置够久它会自己再走一趟、留下新的印子，
+  // 断言「一条不剩」会把它的动静算进来，那不是这条要验的规矩
+  const walkPrints = [...g._prints];
   run(g, 9);
-  assert.equal(g._prints.length, 0, '爪印该在 8 秒内淡出干净');
+  assert.ok(walkPrints.every((p) => !g._prints.includes(p)), '这一趟的爪印该在 8 秒内淡出干净');
 });
 
 test('PET 3-6 猫走近麻雀，麻雀飞走，过几秒落回原处', () => {

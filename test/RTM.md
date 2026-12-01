@@ -8,8 +8,8 @@
 | PET 1-2 | 点击落在可行走区之外 | 宠物停在区域边界内，不会跑出界面 | 同上 | test/integration/walk.test.mjs |
 | PET 1-3 | 向画面上方移动 | 显示背面，而不是正脸朝观众往后退 | 同上 | test/integration/walk.test.mjs |
 | PET 1-4 | 横向或向下移动 | 仍是正面视图，朝右走时朝右 | 同上 | test/integration/walk.test.mjs |
-| PET 1-5 | 静止 3 秒与 12 秒 | 依次变成坐姿、睡姿 | 同上 | test/integration/walk.test.mjs |
-| PET 1-6 | 点中宠物 | 变成开心姿态，1.5 秒后回到常态 | 同上 | test/integration/walk.test.mjs |
+| PET 1-5 | 静止 1.5 秒与 3 秒 | 依次变成坐姿、睡姿 | 同上 | test/integration/walk.test.mjs |
+| PET 1-6 | 点中宠物 | 变成开心姿态，1.5 秒后不再是开心 | 同上 | test/integration/walk.test.mjs |
 | PET 1-7 | 长时间连续走动 | 位置始终落在可行走区内 | 同上 | test/integration/walk.test.mjs |
 | PET 1-8 | 点到路面之外（店铺、人行道） | 宠物停在左右两侧的固定横向余量内，不走进店铺与人行道 | 同上 | test/integration/walk.test.mjs |
 | PET 1-9 | 宠物尺寸与位置 | 画面任何高度大小相同，不随上下缩放 | 同上 | test/integration/walk.test.mjs |
@@ -21,7 +21,7 @@
 | PET 1-15 | 在高处点地面 | 先跳下来落到地面，再走过去，不会在高处平移 | 同上 | test/integration/walk.test.mjs |
 | PET 1-16 | 跳的途中再点别处 | 落点不变，仍落在原来那个落脚点上 | 同上 | test/integration/walk.test.mjs |
 | PET 1-17 | 站在高处，脚下有地面光环与小物件 | 光环不触发、东西不捡 | 同上 | test/integration/walk.test.mjs |
-| PET 1-18 | 在高处待够 25 秒 | 自己跳下来，回到地面尺寸 | 需求「四」宠物自己会动 | test/integration/walk.test.mjs |
+| PET 1-18 | 在高处待到没人理 | 自己跳下来，回到地面尺寸 | 需求「四」宠物自己会动 | test/integration/walk.test.mjs |
 
 运行：`node --test test/integration/walk.test.mjs`
 
@@ -82,8 +82,8 @@
 | SCENE 4 | 已经是最后一站，再点右边缘 | 不切换，留在当前这张 | 同上 | test/integration/scene.test.mjs |
 | SCENE 5 | 已经是第一站，再点左边缘 | 不切换，留在当前这张 | 同上 | test/integration/scene.test.mjs |
 | SCENE 6 | 点离边缘还远的地方 | 不切换，只是走过去 | 同上 | test/integration/scene.test.mjs |
-| SCENE 7 | 放着不管超过 25 秒（抽到去高处那支） | 自己跳上落脚点，并说一句话 | 需求「四」宠物自己会动 | test/integration/scene.test.mjs |
-| SCENE 8 | 放着不管超过 25 秒（抽到去地面那支） | 不上高处，自己走到地面上某处 | 同上 | test/integration/scene.test.mjs |
+| SCENE 7 | 放着不管超过它自己动的时限（抽到去高处那支） | 自己跳上落脚点，并说一句话 | 需求「四」宠物自己会动 | test/integration/scene.test.mjs |
+| SCENE 8 | 放着不管超过它自己动的时限（抽到去地面那支） | 不上高处，自己走到地面上某处 | 同上 | test/integration/scene.test.mjs |
 
 运行：`node --test test/integration/scene.test.mjs`
 
