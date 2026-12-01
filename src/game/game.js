@@ -471,7 +471,7 @@ export class Game {
   }
 }
 
-/** 把三个场景里同名的列表摊平，每项带上 scene、去重后的 id，以及原始 kind */
+/** 把这座城各个场景里同名的列表摊平，每项带上 scene、去重后的 id，以及原始 kind */
 function flatten(scenes, key) {
   const out = [];
   for (const sc of scenes) {

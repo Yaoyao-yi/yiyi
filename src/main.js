@@ -27,12 +27,12 @@ function fit() {
 fit();
 window.addEventListener('resize', fit);
 
-// 素材加载失败要停在加载阶段并报错，不能黑着屏继续跑
+// 启动阶段出错（素材加载或场景数据自检）要停在这里报错，不能黑着屏继续跑
 function fail(err) {
   console.error(err);
   document.body.innerHTML =
     `<pre style="color:#ff8a8a;font:16px/1.6 ui-monospace,Consolas,monospace;padding:24px;white-space:pre-wrap">` +
-    `素材加载失败，游戏没有启动。\n\n${String(err && err.message ? err.message : err)}</pre>`;
+    `游戏没有启动。\n\n${String(err && err.message ? err.message : err)}</pre>`;
 }
 
 function noteStorage(text) {
