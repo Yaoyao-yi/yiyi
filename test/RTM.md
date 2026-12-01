@@ -11,12 +11,17 @@
 | PET 1-5 | 静止 3 秒与 12 秒 | 依次变成坐姿、睡姿 | 同上 | test/integration/walk.test.mjs |
 | PET 1-6 | 点中宠物 | 变成开心姿态，1.5 秒后回到常态 | 同上 | test/integration/walk.test.mjs |
 | PET 1-7 | 长时间连续走动 | 位置始终落在可行走区内 | 同上 | test/integration/walk.test.mjs |
-| PET 1-8 | 点到路面之外（店铺、人行道） | 宠物停在该高度的路缘线上，不会走进画面两侧 | 同上 | test/integration/walk.test.mjs |
-| PET 1-9 | 纵深缩放 | 越靠画面下方越大，最下沿为 1.0 | 同上 | test/integration/walk.test.mjs |
+| PET 1-8 | 点到路面之外（店铺、人行道） | 宠物停在左右两侧的固定横向余量内，不走进店铺与人行道 | 同上 | test/integration/walk.test.mjs |
+| PET 1-9 | 宠物尺寸与位置 | 画面任何高度大小相同，不随上下缩放 | 同上 | test/integration/walk.test.mjs |
 | PET 1-10 | 走动中点中宠物 | 停下来变开心，不会继续滑向旧目标 | 同上 | test/integration/walk.test.mjs |
 | PET 1-11 | 画面下半部点宠物头部 | 同样变成开心姿态，不会走向指下 | 同上 | test/integration/walk.test.mjs |
 | PET 1-12 | 最宽姿态与横向余量 | 睡姿的半个身宽不超过余量，贴边时不被画布裁掉 | 同上 | test/integration/walk.test.mjs |
 | PET 1-13 | 点在最宽姿态的身体左缘 | 贴着身体边缘点也算摸到，不会走向指下 | 同上 | test/integration/walk.test.mjs |
+| PET 1-14 | 点亮着的落脚点 | 宠物跳上去、停在那个面上，并按那个点缩小 | 需求「四」跳上墙头、窗台这些高处待着 | test/integration/walk.test.mjs |
+| PET 1-15 | 在高处点地面 | 先跳下来落到地面，再走过去，不会在高处平移 | 同上 | test/integration/walk.test.mjs |
+| PET 1-16 | 跳的途中再点别处 | 落点不变，仍落在原来那个落脚点上 | 同上 | test/integration/walk.test.mjs |
+| PET 1-17 | 站在高处，脚下有地面光环与小物件 | 光环不触发、东西不捡 | 同上 | test/integration/walk.test.mjs |
+| PET 1-18 | 在高处待够 25 秒 | 自己跳下来，回到地面尺寸 | 需求「四」宠物自己会动 | test/integration/walk.test.mjs |
 
 运行：`node --test test/integration/walk.test.mjs`
 
@@ -28,7 +33,7 @@
 | PET 2-2 | 停在范围内 | 只触发一次，气泡到时消失，不因站着不动重复弹 | 同上 | test/integration/poi.test.mjs |
 | PET 2-3 | 走出范围再回来 | 能再次触发 | 同上 | test/integration/poi.test.mjs |
 | PET 2-4 | 打开页面 | 不自动弹出任何互动 | 同上 | test/integration/poi.test.mjs |
-| PET 2-5 | 七个兴趣点位置 | 都在宠物走得到的地方，光环与可达区不脱节 | 同上 | test/integration/poi.test.mjs |
+| PET 2-5 | 每个场景的地面点位 | 都在宠物走得到的地方，光环与可达区不脱节 | 同上 | test/integration/poi.test.mjs |
 | PET 2-6 | 触发后的开心时长 | 只开心 1.5 秒，随后回到常态 | 同上 | test/integration/poi.test.mjs |
 
 运行：`node --test test/integration/poi.test.mjs`
@@ -45,7 +50,7 @@
 | SAVE 1-6 | 名字留空或过长 | 留空用默认名，超长截断而不报错 | 同上 | test/integration/save.test.mjs |
 | SAVE 1-7 | 走动与到达兴趣点 | 心情只涨不跌，封顶 100 | 需求「四」宠物心情随走动和互动变化 | test/integration/save.test.mjs |
 | SAVE 1-8 | 同一个点再来 | 说下一句，说完一轮回到第一句 | 同上 | test/integration/save.test.mjs |
-| SAVE 1-9 | 七个兴趣点的布局 | 两两不重叠，且都在宠物走得到的地方 | 需求「四」走到兴趣点触发互动 | test/integration/save.test.mjs |
+| SAVE 1-9 | 同一场景内的点位布局 | 两两不重叠，且都在宠物走得到的地方 | 需求「四」走到兴趣点触发互动 | test/integration/save.test.mjs |
 
 运行：`node --test test/integration/save.test.mjs`
 
@@ -61,12 +66,27 @@
 | PET 3-6 | 猫走近麻雀 | 麻雀飞走；猫走开后落回原处 | 需求「四」街上有活物 | test/integration/street.test.mjs |
 | PET 3-7 | 走过小物件 | 叼起来，存档里记下该件 | 需求「四」可捡的小东西 | test/integration/street.test.mjs |
 | PET 3-8 | 重走已捡过的位置 | 物件不再出现，不重复计数 | 同上 | test/integration/street.test.mjs |
-| PET 3-9 | 捡齐八件 | 弹出「这条街你走遍了」，起一阵心形 | 同上 | test/integration/street.test.mjs |
+| PET 3-9 | 捡齐八件 | 弹出「这条巷子让我走遍了」，起一阵心形 | 同上 | test/integration/street.test.mjs |
 | PET 3-10 | 旧存档没有 picked 字段 | 照常读出这只猫，按「都没捡」开始；字段类型不对仍判坏档 | 需求「四」领养一只宠物 | test/integration/street.test.mjs |
-| PET 3-11 | 八件物件与三个麻雀点 | 都在宠物走得到的地方，且开局不惊鸟 | 需求「四」街上有活物 | test/integration/street.test.mjs |
+| PET 3-11 | 每个场景的拾取物、麻雀与进场落点 | 拾取物与麻雀都够得着；任一进场落点都不会一落地就惊飞麻雀 | 需求「四」街上有活物 | test/integration/street.test.mjs |
 
 运行：`node --test test/integration/street.test.mjs`
 
-## 五、本表不覆盖的部分
+## 五、一城多场景与宠物自己会动
 
-美术表现类验收——脚底是否踩在同一条线上、纵深缩放看上去自不自然、可行走边界与画面里的路缘是否吻合——靠人眼比对渲染结果，判定方法写在设计档的「七、验收标准」里，不进自动化用例。
+| 用例编号 | 评估对象 | 业务可观察结果 | 服务需求 | 用例档 |
+|---|---|---|---|---|
+| SCENE 1 | 点画面右边缘 | 切到下一张图，宠物出现在左侧、贴住可站范围 | 需求「三」一座城由几张图组成，走到画面边缘换图 | test/integration/scene.test.mjs |
+| SCENE 2 | 换图时宠物正在高处或跳的途中 | 落到新图的地面上，不留在半空 | 同上 | test/integration/scene.test.mjs |
+| SCENE 3 | 换图之后 | 0.35 秒淡入，之后自动消失 | 同上 | test/integration/scene.test.mjs |
+| SCENE 4 | 已经是最后一站，再点右边缘 | 不切换，留在当前这张 | 同上 | test/integration/scene.test.mjs |
+| SCENE 5 | 已经是第一站，再点左边缘 | 不切换，留在当前这张 | 同上 | test/integration/scene.test.mjs |
+| SCENE 6 | 点离边缘还远的地方 | 不切换，只是走过去 | 同上 | test/integration/scene.test.mjs |
+| SCENE 7 | 放着不管超过 25 秒（抽到去高处那支） | 自己跳上落脚点，并说一句话 | 需求「四」宠物自己会动 | test/integration/scene.test.mjs |
+| SCENE 8 | 放着不管超过 25 秒（抽到去地面那支） | 不上高处，自己走到地面上某处 | 同上 | test/integration/scene.test.mjs |
+
+运行：`node --test test/integration/scene.test.mjs`
+
+## 六、本表不覆盖的部分
+
+美术表现类验收——脚底是否踩在同一条线上、猫在高处站上去大小是否合适、可行走边界与画面里的地面是否吻合——靠人眼比对渲染结果，判定方法写在设计档的「七、验收标准」里，不进自动化用例。

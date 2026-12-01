@@ -1,9 +1,8 @@
 // 街上散落的小物件：走到附近就叼起来，集齐八件触发一次彩蛋。
 //
-// 位置是地图数据，写在 scene/street.js 的 PICKUPS；这里只管状态与画法。
+// 位置是地图数据，写在 scene/scenes.js 里；这里只管状态与画法。
 // 存档里记的是 id 不是下标——下标会随表格增删漂移。
-
-import { depthScale } from '../scene/street.js';
+// id 带场景前缀（mouth:feather），画的时候要用 kind（feather）。
 
 export const PICK_RADIUS = 60;
 
@@ -30,15 +29,13 @@ export function collectPickups(pickups, pet) {
 export function drawPickups(ctx, pickups, now) {
   for (const p of pickups) {
     if (p.taken) continue;
-    const d = depthScale(p.y);
     // 轻轻上下浮，给个「可以去拿」的暗示；幅度很小，不然像在飞
-    const bob = Math.sin(now / 520 + p.x) * 2.5 * d;
-    drawItem(ctx, p.id, p.x, p.y + bob, 24 * d);
+    const bob = Math.sin(now / 520 + p.x) * 2.5;
+    drawItem(ctx, p.kind ?? p.id, p.x, p.y + bob, 24);
   }
 }
 
 function drawItem(ctx, id, x, y, s) {
-  if (s <= 1) return;
   ctx.save();
   ctx.lineWidth = Math.max(1.2, s * 0.12);
 

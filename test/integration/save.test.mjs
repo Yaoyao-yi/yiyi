@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Game, MOOD_PER_STEP } from '../../src/game/game.js';
-import { WALK_AREA, leftAt, rightAt, SPOTS, SCENE } from '../../src/scene/street.js';
+import {
+  SCENE, SCENES, toPx, clampToGround,
+} from '../../src/scene/scenes.js';
 import {
   readSave,
   writeSave,
@@ -51,7 +53,9 @@ function run(game, seconds) {
   for (let i = 0; i < frames; i++) game.update(1 / 60);
 }
 
-const noodle = SPOTS.find((s) => s.id === 'noodle');
+const WALL_ID = 'mouth:wall';
+const wallSpot = SCENES[0].spots.find((s) => s.id === 'wall');
+const wall = toPx(wallSpot);
 
 test('SAVE 1-1 没有存档时当作首次：走领养流程，不是坏档', () => {
   const res = readSave(fakeStorage());
@@ -114,8 +118,8 @@ test('SAVE 1-5 存不进去时明确说不成功，游戏继续跑而不是崩�
     profile: { ...emptyProfile(), name: '团子' },
     onSave: () => res,
   });
-  g.pointerDown(noodle.x, noodle.y);
-  run(g, 1);
+  g.pointerDown(wall.x, wall.y);
+  run(g, 2);
   assert.equal(g.storeOk, false, '游戏要记下「存不住」，好在界面上提示');
   assert.ok(g.bubble, '存不进去也不该影响玩');
 });
@@ -130,7 +134,7 @@ test('SAVE 1-6 名字规则：留空用默认名，超长截断，首尾空白�
 test('SAVE 1-7 心情只涨不跌、封顶 100，走动也能长', () => {
   const g = newGame({ profile: { ...emptyProfile(), name: '团子', mood: 50 } });
   let last = g.mood;
-  g.pointerDown(noodle.x, noodle.y);
+  g.pointerDown(wall.x, wall.y);
   for (let i = 0; i < 60 * 6; i++) {
     g.update(1 / 60);
     assert.ok(g.mood >= last, `心情不该下降：${last} → ${g.mood}`);
@@ -145,7 +149,7 @@ test('SAVE 1-7 心情只涨不跌、封顶 100，走动也能长', () => {
 
   // 封顶：首次到达 +8 不能把 99 推成 107
   const g3 = newGame({ profile: { ...emptyProfile(), name: '团子', mood: 99 } });
-  g3.pointerDown(noodle.x, noodle.y);
+  g3.pointerDown(wall.x, wall.y);
   run(g3, 6);
   assert.equal(Math.round(g3.mood), 100, `心情该封顶 100，实测 ${g3.mood}`);
 });
@@ -153,50 +157,53 @@ test('SAVE 1-7 心情只涨不跌、封顶 100，走动也能长', () => {
 test('SAVE 1-8 同一个点再来，说下一句话；说完一轮回到第一句', () => {
   const g = newGame({ profile: { ...emptyProfile(), name: '团子' } });
 
-  g.pointerDown(noodle.x, noodle.y);
-  run(g, 0.6);
-  assert.equal(g.bubble.text, noodle.texts[0], '第一次来应说第一句');
-  assert.equal(g.spots.find((s) => s.id === 'noodle').visits, 1);
+  g.pointerDown(wall.x, wall.y);
+  run(g, 2);
+  assert.equal(g.bubble.text, wallSpot.texts[0], '第一次来应说第一句');
+  assert.equal(g.spots.find((s) => s.id === WALL_ID).visits, 1);
 
   g.pointerDown(700, 1700);   // 走开，越过重新武装的距离
   run(g, 3);
-  g.pointerDown(noodle.x, noodle.y);
+  g.pointerDown(wall.x, wall.y);
   run(g, 3);
-  assert.equal(g.bubble.text, noodle.texts[1], '第二次来应说第二句');
+  assert.equal(g.bubble.text, wallSpot.texts[1], '第二次来应说第二句');
 
   // 直接把次数推到一轮之后，验证会绕回第一句
-  const spot = g.spots.find((s) => s.id === 'noodle');
-  spot.visits = noodle.texts.length;
+  const spot = g.spots.find((s) => s.id === WALL_ID);
+  spot.visits = wallSpot.texts.length;
   spot.armed = false;
   g.pointerDown(700, 1700);
   run(g, 3);
-  g.pointerDown(noodle.x, noodle.y);
+  g.pointerDown(wall.x, wall.y);
   run(g, 3);
-  assert.equal(g.bubble.text, noodle.texts[0], '说完一轮应回到第一句');
+  assert.equal(g.bubble.text, wallSpot.texts[0], '说完一轮应回到第一句');
 });
 
-test('SAVE 1-9 七个点位互不重叠，且都在宠物走得到的地方', () => {
+test('SAVE 1-9 同一场景内的点位互不重叠，且都在宠物走得到的地方', () => {
   const g = newGame();
-  assert.equal(SPOTS.length, 7, '点位数量应与设计一致');
 
-  for (let i = 0; i < SPOTS.length; i++) {
-    const a = SPOTS[i];
-    assert.ok(a.y >= WALK_AREA.y0 && a.y <= WALK_AREA.y1, `${a.name} 的 y 越界`);
-    const l = leftAt(a.y) + g.edgeMargin(a.y);
-    const r = rightAt(a.y) - g.edgeMargin(a.y);
-    assert.ok(
-      a.x >= l && a.x <= r,
-      `${a.name} 的 x=${a.x} 不在可达范围 [${l.toFixed(1)}, ${r.toFixed(1)}]`,
-    );
-    assert.ok(Array.isArray(a.texts) && a.texts.length >= 2, `${a.name} 至少要两句话才能轮换`);
+  for (const sc of SCENES) {
+    assert.ok(sc.spots.length >= 2 && sc.spots.length <= 3, `${sc.name} 的点位数应为 2–3`);
 
-    for (let j = i + 1; j < SPOTS.length; j++) {
-      const b = SPOTS[j];
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
+    for (let i = 0; i < sc.spots.length; i++) {
+      const a = sc.spots[i];
+      const pa = toPx(a);
+      const ca = clampToGround(sc, pa.x, pa.y, g.edgeMargin());
       assert.ok(
-        d >= a.radius + b.radius,
-        `${a.name} 与 ${b.name} 相距 ${d.toFixed(0)}，小于 ${a.radius + b.radius}，会一次弹两句`,
+        Math.hypot(ca.x - pa.x, ca.y - pa.y) <= (a.radius ?? 120),
+        `${sc.name}/${a.name} 走不到`,
       );
+      assert.ok(Array.isArray(a.texts) && a.texts.length >= 2, `${a.name} 至少要两句话才能轮换`);
+
+      for (let j = i + 1; j < sc.spots.length; j++) {
+        const b = sc.spots[j];
+        const pb = toPx(b);
+        const d = Math.hypot(pa.x - pb.x, pa.y - pb.y);
+        assert.ok(
+          d >= (a.radius ?? 120) + (b.radius ?? 120),
+          `${a.name} 与 ${b.name} 相距 ${d.toFixed(0)}，会一次弹两句`,
+        );
+      }
     }
   }
 });

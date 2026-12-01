@@ -9,7 +9,7 @@
 // HEART_MS / EGG_MS 放在这里，是因为它们同时是「更新时的时长」和「淡出的时长」：
 // 两处必须同一个数，分开放迟早对不上。
 
-import { depthScale, walkPolygon } from '../scene/street.js';
+import { groundOf, PERCH_HIT } from '../scene/scenes.js';
 
 export const HEART_MS = 900;
 export const PRINT_MS = 8000;
@@ -18,9 +18,8 @@ export const EGG_MS = 4000;
 /** 地面光环 + 浮标：告诉玩家这里有个点可以走 */
 export function drawSpots(g) {
   const { ctx } = g;
-  for (const spot of g.spots) {
-    const d = depthScale(spot.y);
-    const rx = spot.radius * d;
+  for (const spot of g._sceneSpots()) {
+    const rx = spot.radius;
     const ry = rx * 0.34;
     const ring = () => {
       ctx.beginPath();
@@ -30,52 +29,93 @@ export function drawSpots(g) {
     // 先铺一层暖色光晕：浅色石板路上，只有一圈细虚线是看不见的
     ctx.save();
     ctx.strokeStyle = spot.visited ? 'rgba(190,140,70,0.10)' : 'rgba(255,160,50,0.22)';
-    ctx.lineWidth = 16 * d;
+    ctx.lineWidth = 16;
     ring();
     ctx.stroke();
     ctx.restore();
 
     ctx.save();
     ctx.strokeStyle = spot.visited ? 'rgba(170,120,60,0.45)' : 'rgba(214,116,32,0.95)';
-    ctx.lineWidth = Math.max(2.5, 4 * d);
-    ctx.setLineDash([12 * d, 10 * d]);
+    ctx.lineWidth = Math.max(2.5, 4);
+    ctx.setLineDash([12, 10]);
     ring();
     ctx.stroke();
     ctx.restore();
 
-    const bob = Math.sin(g.time / 320 + spot.x) * 5 * d;
-    drawHint(g, spot.x, spot.y - ry - 30 * d + bob, d, spot.visited);
+    const bob = Math.sin(g.time / 320 + spot.x) * 5;
+    drawHint(g, spot.x, spot.y - ry - 30 + bob, spot.visited);
   }
 }
 
 /** 浮在地面上方的小气泡图标：半透明 UI 风格，不伪装成手绘美术 */
-function drawHint(g, x, y, d, visited) {
+function drawHint(g, x, y, visited) {
   const { ctx } = g;
-  const w = 42 * d;
-  const h = 30 * d;
-  const tail = 8 * d;
+  const w = 42;
+  const h = 30;
+  const tail = 8;
 
   ctx.save();
   ctx.globalAlpha = visited ? 0.4 : 0.95;
   ctx.fillStyle = 'rgba(255,252,246,0.94)';
   ctx.strokeStyle = 'rgba(96,72,40,0.85)';
-  ctx.lineWidth = Math.max(1.5, 2.5 * d);
+  ctx.lineWidth = Math.max(1.5, 2.5);
 
   ctx.beginPath();
-  ctx.roundRect(x - w / 2, y - h / 2, w, h, 8 * d);
-  ctx.moveTo(x - 5 * d, y + h / 2);
+  ctx.roundRect(x - w / 2, y - h / 2, w, h, 8);
+  ctx.moveTo(x - 5, y + h / 2);
   ctx.lineTo(x, y + h / 2 + tail);
-  ctx.lineTo(x + 5 * d, y + h / 2);
+  ctx.lineTo(x + 5, y + h / 2);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = 'rgba(120,92,50,0.9)';
   for (const k of [-1, 0, 1]) {
     ctx.beginPath();
-    ctx.arc(x + k * 10 * d, y, 3.2 * d, 0, Math.PI * 2);
+    ctx.arc(x + k * 10, y, 3.2, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
+}
+
+/** 落脚点标记：告诉玩家「这儿能跳上去」。UI 风格，不伪装成美术 */
+export function drawPerches(g) {
+  const { ctx } = g;
+  for (const p of g._scenePerches()) {
+    const on = g.perchId === p.id;
+    const bob = Math.sin(g.time / 380 + p.x) * 4;
+    const y = p.y + bob;
+
+    ctx.save();
+    // 先一层暖光晕：照片背景里一个孤立小圆点容易被吃掉
+    const grd = ctx.createRadialGradient(p.x, y, 0, p.x, y, 52);
+    grd.addColorStop(0, on ? 'rgba(255,206,120,0.45)' : 'rgba(255,206,120,0.85)');
+    grd.addColorStop(1, 'rgba(255,206,120,0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(p.x, y, 52, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = on ? 0.45 : 1;
+    ctx.fillStyle = 'rgba(255,248,236,0.96)';
+    ctx.strokeStyle = 'rgba(120,84,40,0.9)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(p.x, y, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 爪印：一个掌垫 + 三个脚趾
+    ctx.fillStyle = 'rgba(120,84,40,0.92)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, y + 3.5, 5.5, 4.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (const k of [-1, 0, 1]) {
+      ctx.beginPath();
+      ctx.arc(p.x + k * 5, y - 4.5, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 }
 
 /** 头顶气泡：说一句话，到时消失，最后 0.5 秒淡出 */
@@ -133,10 +173,9 @@ export function drawHearts(g) {
   const t = 1 - left / HEART_MS; // 0 → 1，往上飘的过程
   const alpha = Math.min(1, left / 300);
   const { cy, ry } = g.bodyBox();
-  const d = depthScale(pet.y);
   const x = pet.x;
-  const y = cy - ry - 10 * d - t * 54 * d;
-  const s = (16 + 8 * d) * (0.7 + 0.3 * t);
+  const y = cy - ry - 10 - t * 54;
+  const s = (16 + 8) * (0.7 + 0.3 * t);
 
   ctx.save();
   ctx.globalAlpha = alpha * 0.9;
@@ -155,16 +194,15 @@ function drawEggHearts(g) {
   const left = g._eggUntil - g.time;
   const t = 1 - left / EGG_MS;
   const { cy, ry } = g.bodyBox();
-  const d = depthScale(pet.y);
 
   ctx.save();
   ctx.globalAlpha = Math.min(1, left / 700) * 0.92;
   ctx.fillStyle = '#ff6f91';
   for (let i = 0; i < 5; i += 1) {
     const ph = (t + i * 0.17) % 1;
-    const x = pet.x + Math.sin((i + 1) * 2.1 + t * 6) * 70 * d;
-    const y = cy - ry - 8 * d - ph * 130 * d;
-    const s = (14 + 8 * d) * (1 - ph * 0.35);
+    const x = pet.x + Math.sin((i + 1) * 2.1 + t * 6) * 70;
+    const y = cy - ry - 8 - ph * 130;
+    const s = (14 + 8) * (1 - ph * 0.35);
     ctx.beginPath();
     ctx.moveTo(x, y + s * 0.9);
     ctx.bezierCurveTo(x + s * 1.1, y + s * 0.1, x + s * 0.6, y - s * 0.9, x, y - s * 0.3);
@@ -179,20 +217,20 @@ export function drawPrints(g) {
   if (!g._prints.length) return;
   const { ctx } = g;
   for (const p of g._prints) {
+    if (p.scene && p.scene !== g.scene.id) continue;
     const left = PRINT_MS - (g.time - p.born);
     if (left <= 0) continue;
-    const d = depthScale(p.y);
 
     ctx.save();
     ctx.globalAlpha = Math.min(1, left / PRINT_MS) * 0.55;
     ctx.fillStyle = '#7f96ad';
     // 一个掌垫 + 三个脚趾：光两个小圆点认不出是脚印，也小得看不见
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y, 11 * d, 8 * d, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y, 11, 8, 0, 0, Math.PI * 2);
     ctx.fill();
     for (const k of [-1, 0, 1]) {
       ctx.beginPath();
-      ctx.ellipse(p.x + k * 8 * d, p.y - 10 * d, 3.6 * d, 4.4 * d, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x + k * 8, p.y - 10, 3.6, 4.4, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -216,26 +254,33 @@ export function drawDebug(g) {
   ctx.strokeStyle = 'rgba(255,45,85,0.75)';
   ctx.lineWidth = 3;
   ctx.setLineDash([14, 10]);
-  ctx.beginPath();
-  walkPolygon().forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.closePath();
-  ctx.stroke();
+  const g0 = groundOf(g.scene);
+  ctx.strokeRect(g0.x0, g0.y0, g0.x1 - g0.x0, g0.y1 - g0.y0);
   ctx.setLineDash([]);
 
   // 兴趣点半径，看触发范围跟光环对不对得上
   ctx.strokeStyle = 'rgba(80,180,255,0.85)';
   ctx.lineWidth = 2;
   ctx.setLineDash([8, 8]);
-  for (const spot of g.spots) {
+  for (const spot of g._sceneSpots()) {
     ctx.beginPath();
     ctx.arc(spot.x, spot.y, spot.radius, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.setLineDash([]);
 
+  // 落脚点：绿圈是能跳上去的地方
+  ctx.strokeStyle = 'rgba(80,255,140,0.85)';
+  ctx.lineWidth = 2;
+  for (const p of g._scenePerches()) {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, PERCH_HIT, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
   const pose = pet.data.poses[g.pose];
   ctx.fillStyle = 'rgba(0,0,0,0.6)';
-  ctx.fillRect(24, 150, 560, 200);
+  ctx.fillRect(24, 150, 640, 260);
   ctx.fillStyle = '#9ef0b8';
   ctx.font = '26px ui-monospace, Consolas, monospace';
   ctx.fillText(`pose   ${g.pose}  (${pose.w}x${pose.h})`, 44, 194);
@@ -243,6 +288,7 @@ export function drawDebug(g) {
   ctx.fillText(`pos    ${pet.x.toFixed(0)}, ${pet.y.toFixed(0)}  idle ${(g.idleMs / 1000).toFixed(1)}s`, 44, 266);
   ctx.fillText(`mood   ${Math.round(g.mood)}  walked ${Math.round(g.profile.walked)}`, 44, 302);
   ctx.fillText(`sky    ${g.weather.kind}  picked ${g.profile.picked.length}/${g.pickups.length}`, 44, 338);
+  ctx.fillText(`scene  ${g.scene.id}  perch ${g.perchId ?? '-'}  jump ${g.jump ? '1' : '0'}`, 44, 374);
 
   ctx.restore();
 }

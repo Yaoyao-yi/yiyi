@@ -1,6 +1,6 @@
 import { loadPet } from './game/pet.js';
 import { Game } from './game/game.js';
-import { loadStreetScene, SCENE } from './scene/street.js';
+import { SCENES, SCENE, loadSceneImage } from './scene/scenes.js';
 import { readSave, writeSave, clearSave, normalizeName, isAdopted } from './game/save.js';
 
 const { w: W, h: H } = SCENE;
@@ -44,9 +44,9 @@ const loaded = readSave();
 let profile = loaded.profile;
 let game = null;
 
-function startGame({ pet, scene }) {
+function startGame({ pet, scenes }) {
   game = new Game({
-    ctx, W, H, pet, scene, profile,
+    ctx, W, H, pet, scenes, profile,
     onSave: (p) => {
       const res = writeSave(p);
       // 写不进去不打断游戏：画布左上角会一直挂着提示，别让人白玩一场
@@ -61,10 +61,11 @@ function startGame({ pet, scene }) {
 }
 
 async function main() {
-  const assets = {
-    pet: await loadPet('assets/pets/cat/pet.json', 'assets/pets/cat/'),
-    scene: await loadStreetScene('assets/scenes/street-01.webp'),
-  };
+  const pet = await loadPet('assets/pets/cat/pet.json', 'assets/pets/cat/');
+  // 三张场景图一次全加载：换场景时不能再等网络，否则会卡一下
+  const scenes = [];
+  for (const s of SCENES) scenes.push({ ...s, imageEl: await loadSceneImage(s.image) });
+  const assets = { pet, scenes };
 
   if (isAdopted(profile)) {
     startGame(assets);

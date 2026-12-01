@@ -1,8 +1,5 @@
-// 麻雀：街上唯一的别的活物。停在三个点上，猫走近就飞走，几秒后落回来。
-//
-// 位置是地图数据，写在 scene/street.js 的 SPARROW_PERCHES；这里只管状态与画法。
-
-import { depthScale } from '../scene/street.js';
+// 麻雀：街上唯一的别的活物。停在每个场景的几个点上，猫走近就飞走，几秒后落回来。
+// 位置是地图数据，写在 scene/scenes.js 里；这里只管状态与画法。
 
 export const SPARROW_SCARE = 150; // 猫到这么近，停着的麻雀起飞
 export const SPARROW_FLY_MS = 700; // 起飞到离场（飞走那段要看得见）
@@ -54,11 +51,11 @@ export function drawSparrows(ctx, sparrows, now) {
     }
     // 停着时轻轻点头啄食
     const peck = s.state === 'perch' ? (Math.sin(now / 260 + s.x) + 1) * 0.5 : 0;
-    drawBird(ctx, x, y, alpha, peck, s.state === 'fly', depthScale(s.y));
+    drawBird(ctx, x, y, alpha, peck, s.state === 'fly');
   }
 }
 
-function drawBird(ctx, x, y, alpha, peck, flying, s) {
+function drawBird(ctx, x, y, alpha, peck, flying, s = 1) {
   ctx.save();
   ctx.globalAlpha = alpha;
 

@@ -5,8 +5,8 @@ import { Game, EGG_TEXT } from '../../src/game/game.js';
 import { PICK_RADIUS } from '../../src/game/pickups.js';
 import { SPARROW_SCARE } from '../../src/game/sparrows.js';
 import {
-  SCENE, WALK_AREA, clampToWalkArea, SPOTS, PICKUPS, SPARROW_PERCHES,
-} from '../../src/scene/street.js';
+  SCENE, SCENES, clampToGround, toPx,
+} from '../../src/scene/scenes.js';
 import {
   readSave, emptyProfile, normalizeProfile, SAVE_KEY,
 } from '../../src/game/save.js';
@@ -18,7 +18,7 @@ const petData = JSON.parse(
 /** rnd 恒为 0：天气自动换天的时长取最短，抽签也取第一个，用例才确定性 */
 const rnd0 = () => 0;
 
-function newGame({ x = 540, y = 1180, picked = [], rnd = rnd0 } = {}) {
+function newGame({ x = 540, y = 1690, picked = [], rnd = rnd0 } = {}) {
   const pet = {
     data: petData,
     images: {},
@@ -62,7 +62,11 @@ function cycleTo(game, kind) {
   throw new Error(`切不到 ${kind}`);
 }
 
-const eave = SPOTS.find((s) => s.id === 'eave');
+// 避雨点不是兴趣点，是场景数据里单独一项；没有半径，走到就停
+const shelter = toPx(SCENES[0].shelter);
+
+/** 开局这张图里的一件拾取物：位置离出生点够远，也不会跟猫的身体重叠 */
+const CAP_ID = 'mouth:bottlecap';
 
 test('PET 3-1 按 T 键，天气按固定顺序晴→阴→雨→雪→晴', () => {
   const g = newGame();
@@ -96,8 +100,8 @@ test('PET 3-3 下雨时猫自己走到屋檐下避雨', () => {
   cycleTo(g, 'rain');
 
   run(g, 3);
-  const d = Math.hypot(g.pet.x - eave.x, g.pet.y - eave.y);
-  assert.ok(d <= eave.radius, `应当躲进屋檐范围，实测还差 ${d.toFixed(0)} 像素`);
+  const d = Math.hypot(g.pet.x - shelter.x, g.pet.y - shelter.y);
+  assert.ok(d <= 8, `应该躲到避雨点，实测还差 ${d.toFixed(0)} 像素`);
   assert.equal(g.target, null, '走到了就该停下');
   assert.ok(g._shelterDone, '这一场雨已经避过，不该反复往回跑');
 });
@@ -111,9 +115,9 @@ test('PET 3-4 下雨时玩家一点，控制权立刻抢回', () => {
   run(g, 3);
 
   const nearAim = Math.hypot(g.pet.x - aim.x, g.pet.y - aim.y);
-  const nearEave = Math.hypot(g.pet.x - eave.x, g.pet.y - eave.y);
+  const nearShelter = Math.hypot(g.pet.x - shelter.x, g.pet.y - shelter.y);
   assert.ok(nearAim <= 12, `应当走到玩家点的位置，实测偏 ${nearAim.toFixed(0)}`);
-  assert.ok(nearEave > eave.radius, '不该被自动避雨拽回屋檐');
+  assert.ok(nearShelter > 150, '不该被自动避雨拽回避雨点');
   assert.equal(g.target, null, '到达后停下');
 });
 
@@ -132,7 +136,7 @@ test('PET 3-5 雪天走动留下爪印，8 秒后消失', () => {
 
 test('PET 3-6 猫走近麻雀，麻雀飞走，过几秒落回原处', () => {
   const g = newGame();
-  const road = g.sparrows.find((s) => s.id === 'road');
+  const road = g.sparrows.find((s) => s.scene === g.scene.id);
 
   run(g, 0.2);
   assert.equal(road.state, 'perch', '开局离得远，麻雀该好好停着');
@@ -156,50 +160,50 @@ test('PET 3-6 猫走近麻雀，麻雀飞走，过几秒落回原处', () => {
 
 test('PET 3-7 走过小物件就叼起来，计数增加', () => {
   const g = newGame();
-  const feather = g.pickups.find((p) => p.id === 'feather');
+  const cap = g.pickups.find((p) => p.id === CAP_ID);
 
-  g.pointerDown(feather.x, feather.y);
-  run(g, 1.5);
+  g.pointerDown(cap.x, cap.y);
+  run(g, 2.5);
 
-  assert.ok(feather.taken, '走到跟前应当叼起来');
-  assert.deepEqual(g.profile.picked, ['feather'], '存档里记下捡到的 id');
+  assert.ok(cap.taken, '走到跟前应当叼起来');
+  assert.equal(g.profile.picked.filter((id) => id === CAP_ID).length, 1, '存档里记下捡到的 id');
 });
 
 test('PET 3-8 捡过的物件不再出现，重走一遍不重复计数', () => {
-  const g = newGame({ picked: ['feather'] });
-  const feather = g.pickups.find((p) => p.id === 'feather');
-  assert.ok(feather.taken, '存档里有的，开局就该是已捡');
+  const g = newGame({ picked: [CAP_ID] });
+  const cap = g.pickups.find((p) => p.id === CAP_ID);
+  assert.ok(cap.taken, '存档里有的，开局就该是已捡');
 
-  g.pointerDown(feather.x, feather.y);
-  run(g, 2);
+  g.pointerDown(cap.x, cap.y);
+  run(g, 2.5);
 
-  assert.equal(g.profile.picked.length, 1, '不该重复计数');
-  assert.deepEqual(g.profile.picked, ['feather']);
+  assert.equal(g.profile.picked.filter((id) => id === CAP_ID).length, 1, '不该重复计数');
 });
 
-test('PET 3-9 集齐八件触发一次彩蛋', () => {
-  const all = PICKUPS.map((p) => p.id);
-  const g = newGame({ picked: all.slice(0, all.length - 1) });
-  const bell = g.pickups.find((p) => p.id === all[all.length - 1]);
+test('PET 3-9 集齐全部小物件触发一次彩蛋', () => {
+  const g0 = newGame();
+  const all = g0.pickups.map((p) => p.id);
+  // 留最后一件在开局这张图里，猫才不用先换场景
+  const g = newGame({ picked: all.filter((id) => id !== CAP_ID) });
+  const cap = g.pickups.find((p) => p.id === CAP_ID);
 
   assert.equal(g._eggUntil, 0, '前置：还没集齐');
 
-  g.pointerDown(bell.x, bell.y);
-  // 走到捡起为止（最多 6 秒），同时盯住气泡：捡到那一帧就弹彩蛋，
-  // 之后走到巷口还会再说一句，事后再查就看不着了
+  g.pointerDown(cap.x, cap.y);
+  // 走到捡起为止（最多 6 秒），同时盯住气泡：捡到那一帧就弹彩蛋
   let sawEgg = false;
   const arrived = waitFor(g, () => {
     if (g.bubble && g.bubble.text === EGG_TEXT) sawEgg = true;
-    return bell.taken;
+    return cap.taken;
   }, 6);
-  assert.ok(arrived, '走到铃铛跟前应当叼起来');
+  assert.ok(arrived, '走到跟前应当叼起来');
   for (let i = 0; i < 6; i += 1) {
     g.update(1 / 60);
     if (g.bubble && g.bubble.text === EGG_TEXT) sawEgg = true;
   }
 
-  assert.equal(g.profile.picked.length, all.length, '八件都到手');
-  assert.ok(sawEgg, '该弹出「这条街你走遍了」');
+  assert.equal(g.profile.picked.length, all.length, '全部到手');
+  assert.ok(sawEgg, `该弹出「${EGG_TEXT}」`);
   assert.ok(g._eggUntil > 0, '该起一阵心形');
 });
 
@@ -224,27 +228,37 @@ test('PET 3-10 老存档没有 picked 字段，仍能读出来，不判坏档', 
   assert.equal(normalizeProfile({ ...JSON.parse(old), picked: 'feather' }), null);
 });
 
-test('PET 3-11 八件物件与三个麻雀点都够得着，开局不惊鸟', () => {
+test('PET 3-11 每个场景的拾取物与麻雀都够得着，开局不惊鸟', () => {
   const g = newGame();
+  const m = g.edgeMargin();
 
-  for (const p of PICKUPS) {
-    const c = clampToWalkArea(p.x, p.y, (y) => g.edgeMargin(y));
-    const d = Math.hypot(c.x - p.x, c.y - p.y);
-    assert.ok(d <= PICK_RADIUS, `${p.id} 够不着：最近只能到 ${d.toFixed(0)} 像素`);
+  for (const sc of SCENES) {
+    for (const p of sc.pickups) {
+      const at = toPx(p);
+      const c = clampToGround(sc, at.x, at.y, m);
+      const d = Math.hypot(c.x - at.x, c.y - at.y);
+      assert.ok(d <= PICK_RADIUS, `${sc.name}/${p.id} 够不着：最近只能到 ${d.toFixed(0)} 像素`);
+    }
+
+    for (const s of sc.sparrows) {
+      const at = toPx(s);
+      const c = clampToGround(sc, at.x, at.y, m);
+      const d = Math.hypot(c.x - at.x, c.y - at.y);
+      assert.ok(d <= SPARROW_SCARE, `${sc.name}/${s.id} 这只麻雀够不着，惊不起来`);
+    }
+
+    // 进场也算一次落地：从左边／右边走进来都落在 entry 上，不能一落地就把麻雀惊飞
+    for (const side of ['left', 'right']) {
+      const e = toPx(sc.entry[side]);
+      const c = clampToGround(sc, e.x, e.y, m);
+      for (const s of sc.sparrows) {
+        const at = toPx(s);
+        const d = Math.hypot(c.x - at.x, c.y - at.y);
+        assert.ok(
+          d > SPARROW_SCARE,
+          `${sc.name} 从 ${side} 进场，落点离 ${s.id} 只有 ${d.toFixed(0)} 像素，一进图麻雀就飞`,
+        );
+      }
+    }
   }
-
-  for (const s of SPARROW_PERCHES) {
-    const c = clampToWalkArea(s.x, s.y, (y) => g.edgeMargin(y));
-    const d = Math.hypot(c.x - s.x, c.y - s.y);
-    assert.ok(d <= SPARROW_SCARE, `${s.id} 这只麻雀够不着，惊不起来`);
-    assert.ok(
-      Math.hypot(540 - s.x, 1180 - s.y) > SPARROW_SCARE,
-      `${s.id} 离出生点太近，一打开页面麻雀就飞了`,
-    );
-  }
-
-  assert.ok(
-    PICKUPS.every((p) => p.y >= WALK_AREA.y0 && p.y <= WALK_AREA.y1),
-    '物件的纵向位置都要落在可行走范围内',
-  );
 });

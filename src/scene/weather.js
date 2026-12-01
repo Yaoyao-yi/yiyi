@@ -6,7 +6,7 @@
 // 自动变化走权重、手动切换走固定顺序：手动时玩家在对比效果，随机顺序会让人
 // 分不清自己按了几次。
 
-import { SCENE } from './street.js';
+import { SCENE } from './scenes.js';
 
 export const WEATHER_KINDS = ['sunny', 'overcast', 'rain', 'snow'];
 

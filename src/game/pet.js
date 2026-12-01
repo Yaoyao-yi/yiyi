@@ -21,8 +21,8 @@ export class Pet {
   constructor(data, images) {
     this.data = data;
     this.images = images;
-    this.x = 540;
-    this.y = 1180;
+    // 位置由 Game 定（出生点、换场景落点都归它管）。
+    // 这里不设默认坐标：设了就等于替 Game 做了主，而且换场景时会把猫留在原地。
     this.pose = 'base';
     this.facing = 1;
     this.bobY = 0; // 走路上下律动，由 game 每帧写入
