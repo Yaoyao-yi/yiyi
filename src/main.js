@@ -1,5 +1,6 @@
 import { loadPet } from './game/pet.js';
 import { Game, edgeMarginOf } from './game/game.js';
+import { PETS, petOf, petCardOf, loadPetTable, assertPetPoses } from './pets/index.js';
 import { SCENE, loadSceneImage } from './scene/scenes.js';
 import { CITIES, cityOf, assertUniqueCityIds, assertUniqueSceneIds } from './scene/cities/index.js';
 import { destinationsOf, startTravel, assertStations } from './game/transit.js';
@@ -16,6 +17,9 @@ const nameInput = document.getElementById('pet-name');
 const storeNote = document.getElementById('store-note');
 const readoptBtn = document.getElementById('readopt');
 const cityRow = document.getElementById('city-row');
+const petRow = document.getElementById('pet-row');
+const petPreview = document.getElementById('pet-preview');
+const petLead = document.getElementById('pet-lead');
 const goBtn = document.getElementById('adopt-go');
 const routePanel = document.getElementById('route');
 const routeRow = document.getElementById('route-row');
@@ -85,6 +89,40 @@ function renderCityPicker(picked, onChange) {
   }
 }
 
+// 选宠物：三张缩略图用的都是各自 base 那张；点哪只，大图与标题跟着换
+function renderPetPicker(picked, onChange) {
+  petRow.textContent = '';
+  for (const pet of PETS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'city pet';
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(pet.id === picked.id));
+
+    const img = document.createElement('img');
+    img.src = `${pet.dir}base.png`;
+    img.alt = '';
+    const label = document.createElement('span');
+    label.textContent = pet.name;
+
+    btn.append(img, label);
+    btn.addEventListener('click', () => {
+      for (const el of petRow.children) el.setAttribute('aria-checked', String(el === btn));
+      onChange(pet);
+    });
+    petRow.append(btn);
+  }
+  syncPreview(picked);
+}
+
+// 大图、alt、标题都跟着选中的那只走：选了鸽子，标题还写猫就是错的
+function syncPreview(pet) {
+  const card = petCardOf(pet);
+  petPreview.src = card.src;
+  petPreview.alt = card.alt;
+  petLead.textContent = card.title;
+}
+
 function startGame({ pet, scenes, storeOk }) {
   game = new Game({
     ctx, W, H, pet, scenes, profile, storeOk,
@@ -143,25 +181,38 @@ async function main() {
   // 城 id 是存档里「在哪座城」那个值，重名会让读存档静默取第一座
   assertUniqueCityIds(CITIES);
 
-  const pet = await loadPet('assets/pets/cat/pet.json', 'assets/pets/cat/');
-  // 站点闸：图要对、落在地面带里、而且要猫走得到。
-  // 与素材加载同在 try 里，写错时玩家停在失败面板上，而不是对着一个点不开的车站干等
-  assertStations(CITIES, edgeMarginOf(pet));
+  // 宠物启动三步，顺序不能换：
+  // 1) 只读三份 pet.json，不解图——三只一起解就是 15 张图挡在首帧前面
+  const table = await loadPetTable();
+  // 2) 在这三份 JSON 上跑数据闸（姿态图在不在、名字、size、reference），再逐只跑站点闸。
+  //    它们是数据自检，跟玩家养哪只无关，所以对三只都跑。exists 是异步探针：
+  //    浏览器没有同步的「文件在不在」，15 张图用 HEAD 一次发完
+  await assertPetPoses(table, (path) => fetch(path, { method: 'HEAD' }).then((r) => r.ok, () => false));
+  for (const entry of table) assertStations(CITIES, edgeMarginOf(entry.json));
 
-  // 有猫：直接进存档里记着的那座城，领养卡都不用点亮
+  // 3) 只把玩家要的那只加载成 Pet（老档没有 pet 就是猫），五张图。
+  //    还没领养时「要的那只」根本不存在——玩家正在卡上选。这一步就留到提交那一刻：
+  //    否则新玩家要先替默认那只（猫）解五张图，选了别的再重解一遍
   if (isAdopted(profile)) {
-    startGame({ pet, scenes: await loadCityScenes(cityOf(profile.city)) });
+    const chosen = petOf(profile.pet);
+    startGame({
+      pet: await loadPet(`${chosen.dir}pet.json`, chosen.dir),
+      scenes: await loadCityScenes(cityOf(profile.city)),
+    });
     return;
   }
 
   if (loaded.kind === 'broken') {
     noteStorage('上次的存档读不出来，已经另存一份原来的数据，我们从新的一只开始。');
   } else if (loaded.kind === 'nostore') {
-    noteStorage('这台浏览器不允许保存进度，关掉页面这只猫就没了。');
+    noteStorage('这台浏览器不允许保存进度，关掉页面它就没了。');
   }
 
   let picked = cityOf(profile.city);
   renderCityPicker(picked, (city) => { picked = city; });
+
+  let pickedPet = petOf(profile.pet);
+  renderPetPicker(pickedPet, (pet) => { pickedPet = pet; syncPreview(pet); });
 
   adoptCard.hidden = false;
   nameInput.focus();
@@ -178,8 +229,11 @@ async function main() {
     goBtn.textContent = '正在进城…';
     try {
       const scenes = await loadCityScenes(picked);
+      // 选了另一只就在这一刻按选中的那只重新加载素材；站点闸不重跑——
+      // 第 2 步已经对三只都跑过，同一个输入再判一次不会有第二个答案
+      const pet = await loadPet(`${pickedPet.dir}pet.json`, pickedPet.dir);
       profile = adoptProfile(profile, {
-        name: nameInput.value, cityId: picked.id, now: new Date().toISOString(),
+        name: nameInput.value, cityId: picked.id, petId: pickedPet.id, now: new Date().toISOString(),
       });
       const res = writeSave(profile);
       if (!res.ok) noteStorage('这台浏览器存不住进度，关掉页面就没了。');
@@ -192,11 +246,11 @@ async function main() {
 }
 
 readoptBtn.addEventListener('click', () => {
-  if (!window.confirm('重新领养会让这只猫和它的进度一起消失，确定吗？')) return;
+  if (!window.confirm('重新领养会让这只宠物和它的进度一起消失，确定吗？')) return;
   const res = clearSave();
   if (!res.ok) {
     // 没清掉就别装作清掉了：不刷新，直接说明白
-    window.alert('没清掉存档，猫还在。换个非无痕窗口、或腾出浏览器存储空间再试。');
+    window.alert('没清掉存档，它还在。换个非无痕窗口、或腾出浏览器存储空间再试。');
     return;
   }
   window.location.reload();

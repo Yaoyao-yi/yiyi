@@ -106,7 +106,7 @@
 
 | 用例编号 | 评估对象 | 业务可观察结果 | 服务需求 | 用例档 |
 |---|---|---|---|---|
-| TRANSIT 1 | 四座城的 station 数据与 assertStations | 每座城的站点都在进城第一张图上、落在地面带里、而且猫走得到；站点画到别的图上、或落在猫站不上去的地方，加载时就抛错并点名哪座城 | 需求「四」第 6 条（坐交通工具在片区之间移动） | test/integration/city.test.mjs |
+| TRANSIT 1 | 四座城的 station 数据与 assertStations | 每座城的站点都在进城第一张图上、落在地面带里、而且三只宠物里余量最严的那只也走得到；站点画到别的图上、或落在它站不上去的地方，加载时就抛错并点名哪座城 | 需求「四」第 6 条（坐交通工具在片区之间移动） | test/integration/city.test.mjs |
 | TRANSIT 2 | pointerDown 的站点分支与 destinationsOf | 点站点标记，猫走过去才开线路图；线路图列的是另外三座城，不含自己 | 需求「四」第 6 条 | test/integration/city.test.mjs |
 | TRANSIT 2b | 到站判据（travelTarget 而非半径） | 点的是地面、猫恰好停在站点旁边，线路图不会自己弹开——玩家只点了一下地面 | 需求「四」第 6 条 | test/integration/city.test.mjs |
 | TRANSIT 3 | startTravel、stepTravel、arriveAt 与落档 | 选环线：过场结束后停在街角、人落在出生点、彩蛋句换成环线那句，城 id 写进存档 | 需求「四」第 6 条 | test/integration/city.test.mjs |
@@ -116,6 +116,21 @@
 
 运行：`node --test test/integration/city.test.mjs`
 
-## 八、本表不覆盖的部分
+## 八、三只宠物都能领养
+
+| 用例编号 | 评估对象 | 业务可观察结果 | 服务需求 | 用例档 |
+|---|---|---|---|---|
+| PET 4-1 | 注册表与三份 pet.json（assertPetPoses） | 三只宠物的五个姿态图都在盘、注册表名字与 pet.json 一致；少一张图或缺一个名字，加载时就抛错并点名是哪只、哪个姿态 | 需求「三」第 2 条（每只宠物要有多套姿态） | test/integration/pets.test.mjs |
+| PET 4-2 | size 的五处消费 | 同一套比例尺下鸽子的显示高度是猫的一半多一点、不是齐头；影子、律动、可站余量跟着同比；size 缺失或越界直接抛，不按 1 兜底 | 需求「三」第 2 条 + 「四」第 1 条 | test/integration/pets.test.mjs |
+| PET 4-3 | 领养卡的 #pet-row 与 #pet-preview | 点哪只，大图与标题跟着变；选鸽子，标题写的就是鸽子 | 需求「四」第 1 条（领养一只宠物） | test/integration/pets.test.mjs |
+| PET 4-4 | adoptProfile 的 pet 字段 | 选中的宠物 id 写进档案、读回来还是它；刷新之后还在，不会变回猫 | 需求「四」第 1 条（领养一只宠物） | test/integration/pets.test.mjs |
+| PET 4-5 | normalizeProfile 对老档的兼容 | 上一版存档（没有 pet 字段）打开是猫，不判坏档；pet 写成数字仍判坏档 | 需求「四」第 1 条（领养一只宠物） | test/integration/pets.test.mjs |
+| PET 4-6 | `Game.edgeMargin()` 用的是这一只自己的余量 | 换成鸽子后它能比猫更靠近画面右缘站住（三只不共用最严的那个），而身子仍然出不了地面带 | 需求「四」第 6 条（坐交通工具在片区之间移动） | test/integration/pets.test.mjs |
+
+该文件断言的是 `petCardOf` 为三只各算出的正面图、`alt` 与标题，以及领养卡的静态骨架；点下去换卡那一下（`main.js` 的 `syncPreview`）由人眼走查，见设计档 7.2。
+
+运行：`node --test test/integration/pets.test.mjs`
+
+## 九、本表不覆盖的部分
 
 美术表现类验收——脚底是否踩在同一条线上、猫在高处站上去大小是否合适、可行走边界与画面里的地面是否吻合——靠人眼比对渲染结果，判定方法写在设计档的「七、验收标准」里，不进自动化用例。

@@ -271,6 +271,9 @@ async function main() {
     name: prev?.name ?? PET_ID,
     reference: prev?.reference ?? 'base',
     poses,
+    // size 是手工校准的体型系数，重跑管线必须原样带回去：丢了它游戏直接拒绝启动
+    // （新宠物第一次跑时没有这个字段，得人工补一个，闸不会替它猜）
+    size: prev?.size,
   };
   fs.writeFileSync(petPath, JSON.stringify(out, null, 2) + '\n', 'utf8');
 

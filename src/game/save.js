@@ -6,7 +6,7 @@
  * - 没有存档 = 正常首次，走领养流程；
  * - 解析失败 / 字段不对 / 版本不认识 = 原文搬到 broken 键再从空档开始，不静默丢数据；
  * - 写失败 = 返回 ok:false，由界面提示「存不住进度」，游戏继续跑；
- * - 后加的字段（picked、city）缺了按「没记过」处理，不判坏档——宽容的是「缺」，不是「写错」。
+ * - 后加的字段（picked、city、pet）缺了按「没记过」处理，不判坏档——宽容的是「缺」，不是「写错」。
  */
 
 export const SAVE_KEY = 'petcity.save.v1';
@@ -16,7 +16,7 @@ export const DEFAULT_NAME = '团子';
 export const NAME_MAX = 8;
 
 export function emptyProfile() {
-  return { v: SAVE_VERSION, name: '', adoptedAt: null, visits: {}, mood: 50, walked: 0, picked: [], city: null };
+  return { v: SAVE_VERSION, name: '', adoptedAt: null, visits: {}, mood: 50, walked: 0, picked: [], city: null, pet: null };
 }
 
 /** 名字规则：去首尾空白、截到 8 字、留空用默认名。截断而不报错——输入框就在眼前 */
@@ -29,13 +29,13 @@ export function isAdopted(profile) {
 }
 
 /**
- * 领养：把玩家填的名字与选中的城并进档案，不落盘。
+ * 领养：把玩家填的名字、选中的城与选中的宠物并进档案，不落盘。
  *
- * 单独抽出来，是为了让「卡片上点的那座城 → 存档里那个值」这一步能被用例直接跑。
+ * 单独抽出来，是为了让「卡片上点的那座城／那只宠物 → 存档里那个值」这一步能被用例直接跑。
  * 留在 main.js 里的话只能验到「落档那半边」，写成 picked.name 也照样绿。
  */
-export function adoptProfile(profile, { name, cityId, now }) {
-  return { ...profile, name: normalizeName(name), adoptedAt: now, city: cityId };
+export function adoptProfile(profile, { name, cityId, petId, now }) {
+  return { ...profile, name: normalizeName(name), adoptedAt: now, city: cityId, pet: petId ?? null };
 }
 
 function isPlainObject(v) {
@@ -55,6 +55,8 @@ export function normalizeProfile(raw) {
   if (raw.picked !== undefined && !Array.isArray(raw.picked)) return null;
   // city 同理：缺了当「没记过」，落默认城；写了就得是字符串，类型不对仍算坏档
   if (raw.city !== undefined && raw.city !== null && typeof raw.city !== 'string') return null;
+  // pet 与 city 同一条口径：缺了当「没记过」，落默认宠物；不认识的 id 由 petOf 落默认
+  if (raw.pet !== undefined && raw.pet !== null && typeof raw.pet !== 'string') return null;
 
   const visits = {};
   for (const [id, n] of Object.entries(raw.visits)) {
@@ -74,6 +76,7 @@ export function normalizeProfile(raw) {
     walked: Math.max(0, raw.walked),
     picked: [...new Set(picked)],
     city: typeof raw.city === 'string' ? raw.city : null,
+    pet: typeof raw.pet === 'string' ? raw.pet : null,
   };
 }
 

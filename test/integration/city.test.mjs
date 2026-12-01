@@ -276,9 +276,11 @@ function run(g, seconds) {
   for (let t = 0; t < seconds; t += step) g.update(step);
 }
 
-test('TRANSIT 1 每座城的站点都在进城第一张图上、落在地面带里、而且猫走得到', () => {
+test('TRANSIT 1 每座城的站点都在进城第一张图上、落在地面带里、而且三只宠物里余量最严的那只也走得到', () => {
+  // 余量按每只自己的体型系数算：猫 214.6、柯基 202.4、鸽子 109.1，猫最严（它最宽的是睡姿）。
+  // 这里拿猫的余量跑：最严的那只都走得到，另两只一定走得到。启动时三只各跑一次，见 pets.test.mjs
   const pet = newPet();
-  assert.doesNotThrow(() => assertStations(CITIES, edgeMarginOf(pet)));
+  assert.doesNotThrow(() => assertStations(CITIES, edgeMarginOf(pet.data)));
 
   for (const city of CITIES) {
     assert.equal(
@@ -290,7 +292,7 @@ test('TRANSIT 1 每座城的站点都在进城第一张图上、落在地面带�
   // 红侧一：站点搬到第二张图上
   const base = cityOf('tikan');
   assert.throws(
-    () => assertStations([{ ...base, station: { ...base.station, sceneId: 'platform' } }], edgeMarginOf(pet)),
+    () => assertStations([{ ...base, station: { ...base.station, sceneId: 'platform' } }], edgeMarginOf(pet.data)),
     /platform/,
     '站点画在非第一张图上时必须报错',
   );
@@ -298,7 +300,7 @@ test('TRANSIT 1 每座城的站点都在进城第一张图上、落在地面带�
   // 红侧二：坐标落在地面带里，但猫站不上去（可站右界只到 833）
   const hebu = cityOf('hebu');
   assert.throws(
-    () => assertStations([{ ...hebu, station: { ...hebu.station, x: 0.9 } }], edgeMarginOf(pet)),
+    () => assertStations([{ ...hebu, station: { ...hebu.station, x: 0.9 } }], edgeMarginOf(pet.data)),
     /走不到/,
     '站点在猫走不到的地方时必须报错',
   );

@@ -107,8 +107,8 @@ export class Game {
     this._eggUntil = 0;
 
     // 横向余量按**最宽的姿态**算：sleep 比 base 宽出约四成，只按基准姿态
-    // 会在画面左右边角把睡着的猫裁掉一截
-    this._widestHalf = widestHalfOf(pet);
+    // 会在画面左右边角把睡着的猫裁掉一截。入参是 pet.json 的内容，不是 Pet 实例
+    this._widestHalf = widestHalfOf(pet.data);
 
     // 宠物没带坐标时放到出生点；带了就尊重调用方（用例要自己摆位置）
     if (!Number.isFinite(pet.x) || !Number.isFinite(pet.y)) {
@@ -144,7 +144,7 @@ export class Game {
   drawnBox(poseKey = this.pet.pose) {
     const pet = this.pet;
     const pose = pet.data.poses[poseKey] ?? pet.refPose;
-    const s = (BASE_HEIGHT / pet.refPose.h) * this.sizeMul * pose.scale;
+    const s = (BASE_HEIGHT / pet.refPose.h) * this.sizeMul * pet.data.size * pose.scale;
     return { w: pose.w * s, h: pose.h * s };
   }
 
@@ -311,7 +311,7 @@ export class Game {
 
     pet.pose = this.pose;
     pet.facing = this.facing;
-    pet.bobY = moving ? Math.sin(this.time / 95) * 6 * this.sizeMul : 0;
+    pet.bobY = moving ? Math.sin(this.time / 95) * 6 * this.sizeMul * pet.data.size : 0;
 
     updateHearts(this, moving);
   }
@@ -360,16 +360,23 @@ export class Game {
     drawPickups(ctx, this._scenePickups(), this.time);
     drawSparrows(ctx, this._sceneSparrows(), this.time);
 
-    // 影子：跟着脚底，不跟姿态走
+    // 影子：跟着脚底，不跟姿态走。半径同比缩放，不然鸽子底下拖着一个猫的影子
+    const size = pet.data.size;
     ctx.save();
     ctx.globalAlpha = 0.22;
     ctx.fillStyle = '#3a2a18';
     ctx.beginPath();
-    ctx.ellipse(pet.x, pet.y, BASE_HEIGHT * 0.24 * this.sizeMul, BASE_HEIGHT * 0.07 * this.sizeMul, 0, 0, Math.PI * 2);
+    ctx.ellipse(
+      pet.x, pet.y,
+      BASE_HEIGHT * 0.24 * this.sizeMul * size,
+      BASE_HEIGHT * 0.07 * this.sizeMul * size,
+      0, 0, Math.PI * 2,
+    );
     ctx.fill();
     ctx.restore();
 
-    pet.draw(ctx, (BASE_HEIGHT / pet.refPose.h) * this.sizeMul);
+    // 画多大只由这一处决定：另外几处只管命中框、影子、律动和余量，都不产生可见的大小
+    pet.draw(ctx, (BASE_HEIGHT / pet.refPose.h) * this.sizeMul * size);
     drawWeatherFront(ctx, W, H, this.weather);
     drawHearts(this);
     drawBubble(this);
@@ -464,18 +471,24 @@ export class Game {
   }
 }
 
-/** 最宽姿态的半宽，按基准姿态高度归一 */
-function widestHalfOf(pet) {
+/**
+ * 最宽姿态的半宽：按基准姿态高度归一，再乘这只宠物自己的体型系数。
+ * 入参是 pet.json 的内容（不是 Pet 实例）——闸在解图之前跑，手里只有 JSON。
+ */
+function widestHalfOf(petData) {
+  const ref = petData.poses[petData.reference || 'base'];
   return Math.max(
-    ...Object.values(pet.data.poses).map((p) => ((p.w / pet.refPose.h) * p.scale) / 2),
-  );
+    ...Object.values(petData.poses).map((p) => ((p.w / ref.h) * p.scale) / 2),
+  ) * petData.size;
 }
 
 /**
  * 宠物左右各要留多远才不会被画面边缘裁掉（逻辑像素）。
  * 对外开这个口子，是为了让「站点走不走得到」那条闸能用同一份算术——
  * 闸自己再推一遍公式，改姿态时两边就会漂。
+ *
+ * size 只在 widestHalfOf 里乘一次：这里再乘一遍就成了平方，鸽子站哪儿都贴墙。
  */
-export function edgeMarginOf(pet) {
-  return widestHalfOf(pet) * BASE_HEIGHT;
+export function edgeMarginOf(petData) {
+  return widestHalfOf(petData) * BASE_HEIGHT;
 }
