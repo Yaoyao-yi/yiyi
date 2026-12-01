@@ -293,6 +293,21 @@ export function drawDebug(g) {
   ctx.restore();
 }
 
+/**
+ * 换场景的淡入：整屏压一层深色，按剩余时间从黑里亮起来。
+ * 不做的话换图看起来像卡帧，玩家会以为点错了。
+ */
+export function drawFade(g) {
+  if (!g.fade) return;
+  const { ctx, W, H, fade } = g;
+  const a = 1 - Math.min(1, fade.t / fade.dur);
+  ctx.save();
+  ctx.globalAlpha = a * 0.85;
+  ctx.fillStyle = '#1a1410';
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
 /** 按字折行：中文没有空格，逐字量宽度；不依赖任何字体资源 */
 function wrapText(ctx, text, maxWidth) {
   const lines = [];

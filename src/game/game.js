@@ -1,56 +1,43 @@
 import {
   SCENE, SCENES, SCENE_EDGE, SPOT_REARM, SPOT_RADIUS, PERCH_HIT,
-  toPx, groundOf, clampToGround, neighborOf,
+  toPx, clampToGround, neighborOf,
 } from '../scene/scenes.js';
 import { Weather, drawWeatherBack, drawWeatherFront } from '../scene/weather.js';
 import { createSparrows, updateSparrows, drawSparrows } from './sparrows.js';
 import { createPickups, collectPickups, drawPickups } from './pickups.js';
 import { drawHud } from './hud.js';
 import {
-  HEART_MS, PRINT_MS, EGG_MS,
-  drawSpots, drawPerches, drawBubble, drawHearts, drawPrints, drawDebug,
+  PRINT_MS, EGG_MS,
+  drawSpots, drawPerches, drawBubble, drawHearts, drawPrints, drawDebug, drawFade,
 } from './render.js';
 import { emptyProfile, DEFAULT_NAME } from './save.js';
+import { JUMP_MS, perchAt, jumpToPerch, jumpToGround, stepJump } from './jump.js';
+import {
+  AUTONOMY_MS, ORDER_HOLD_MS, BACK_VIEW_SLOPE,
+  updateAutonomy, updatePose, updateShelter, pickGroundTarget,
+} from './autonomy.js';
+import { switchScene, placeAt, stepFade } from './scene-switch.js';
+import {
+  clampMood, addMood, updateHearts,
+  MOOD_PER_STEP, MOOD_FIRST_SPOT, MOOD_REPEAT_SPOT, MOOD_HAPPY_AT,
+} from './mood.js';
+
+// 对外仍然只有 game 这一个入口：用例从这儿拿类和常量，档怎么分不影响它们
+export { JUMP_MS };
+export { AUTONOMY_MS, ORDER_HOLD_MS, BACK_VIEW_SLOPE };
+export { MOOD_PER_STEP };
 
 const SPEED = 250;           // 逻辑像素/秒
 export const BASE_HEIGHT = 390; // 地面上的基准姿态高度（逻辑像素），占屏高约两成
 
 export const ARRIVE_DIST = 6;
-export const BACK_VIEW_SLOPE = 0.7;
 export const HAPPY_MS = 1500;
 const BUBBLE_MS = 3200;
-const MOOD_MIN = 0;
-const MOOD_MAX = 100;
-const MOOD_START = 50;
-export const MOOD_PER_STEP = 1200;
-export const MOOD_FIRST_SPOT = 8;
-export const MOOD_REPEAT_SPOT = 2;
-export const MOOD_HAPPY_AT = 80;
-const HEART_GAP_MS = 4000;
 const PRINT_EVERY = 40;
 const PRINT_MAX = 40;
 export const EGG_TEXT = '这条巷子让我走遍了。';
 
-// 跳上落脚点
-export const JUMP_MS = 450;
-const JUMP_ARC = 280;    // 弧顶离两端的最大高度
 export { PERCH_HIT };
-
-// 猫的一天：闲置超过这么久，就自己去找点事做。
-// 这条与下面三个姿态时限是一条时间线：坐姿、睡姿都必须落在它之前，否则那两个姿态永远看不到
-export const AUTONOMY_MS = 5000;
-// 玩家点过去的地方，它待够这么久才自己走；没人点的停留还是 AUTONOMY_MS。
-// 来由：5 秒一到就走，刚把它点过去的人还没看清它落在哪儿，它已经挪开了
-export const ORDER_HOLD_MS = 12000;
-// 自己动起来分两层抽签：先四六分决定跳高处还是留在地面，地面这层再四六分决定奔点位还是随便走。
-// 真实分布是四成高处、三成六点位、两成四随便走——两处 0.6 不是同一个数，别合并
-const PERCH_CHANCE = 0.4;
-const SPOT_CHANCE = 0.6;
-const SIT_MS = 1500;
-const SLEEP_MS = 3000;
-const SLEEP_ON_PERCH_MS = 3000;
-
-const FADE_MS = 350;
 
 // 游戏只做逻辑，DOM 事件由 main.js 翻译成逻辑坐标后调进来。
 export class Game {
@@ -123,7 +110,7 @@ export class Game {
 
     // 宠物没带坐标时放到出生点；带了就尊重调用方（用例要自己摆位置）
     if (!Number.isFinite(pet.x) || !Number.isFinite(pet.y)) {
-      this._placeAt({ x: 0.5, y: 0.88 });
+      placeAt(this, { x: 0.5, y: 0.88 });
     }
   }
 
@@ -176,17 +163,6 @@ export class Game {
     return nx * nx + ny * ny <= 1;
   }
 
-  /** 这一下点中的落脚点；没有就返回 null */
-  perchAt(x, y) {
-    let best = null;
-    let bestD = PERCH_HIT;
-    for (const p of this._scenePerches()) {
-      const d = Math.hypot(x - p.x, y - p.y);
-      if (d <= bestD) { best = p; bestD = d; }
-    }
-    return best;
-  }
-
   /* ---------- 输入 ---------- */
 
   /** 逻辑坐标下的一次点击 */
@@ -203,16 +179,16 @@ export class Game {
     // 玩家点的地方多待一会儿，别刚走过去就走开
     this.holdMs = ORDER_HOLD_MS;
 
-    const perch = this.perchAt(x, y);
+    const perch = perchAt(this, x, y);
     if (perch) {
-      if (this.perchId !== perch.id || this.jump) this._jumpTo(perch);
+      if (this.perchId !== perch.id || this.jump) jumpToPerch(this, perch);
       return;
     }
 
     // 贴着左右边缘点：走过去，走到头就没得走了
     const dir = x <= SCENE_EDGE ? -1 : x >= SCENE.w - SCENE_EDGE ? 1 : 0;
     if (dir && neighborOf(this.scenes, this.sceneIndex, dir)) {
-      this._switchScene(dir);
+      switchScene(this, dir);
       return;
     }
 
@@ -223,7 +199,7 @@ export class Game {
   walkTo(x, y) {
     const to = clampToGround(this.scene, x, y, this.edgeMargin());
     if (this.perchId) {
-      this._jumpToGround(to.x, to.y, to);
+      jumpToGround(this, to.x, to.y, to);
       return;
     }
     this.target = to;
@@ -252,57 +228,7 @@ export class Game {
   };
 
   /* ---------- 跳 ---------- */
-
-  _jumpTo(perch) {
-    this.target = null;
-    this.perchId = null;
-    this.jump = {
-      t: 0, dur: JUMP_MS / 1000,
-      from: { x: this.pet.x, y: this.pet.y, s: this.sizeMul },
-      to: { x: perch.x, y: perch.y, s: perch.scale },
-      landing: { type: 'perch', id: perch.id },
-    };
-    this.idleMs = 0;
-  }
-
-  _jumpToGround(x, y, walkTo = null) {
-    const to = clampToGround(this.scene, x, y, this.edgeMargin());
-    this.target = null;
-    this.perchId = null;
-    this.jump = {
-      t: 0, dur: JUMP_MS / 1000,
-      from: { x: this.pet.x, y: this.pet.y, s: this.sizeMul },
-      to: { x: to.x, y: to.y, s: 1 },
-      landing: { type: 'ground', walkTo },
-    };
-    this.idleMs = 0;
-  }
-
-  /** 抛物线：横向走平滑曲线，纵向在两端之间抬一个正弦拱 */
-  _stepJump(dt) {
-    const j = this.jump;
-    j.t += dt;
-    const t = Math.min(1, j.t / j.dur);
-    const e = t * t * (3 - 2 * t);
-    this.pet.x = j.from.x + (j.to.x - j.from.x) * e;
-    this.pet.y = j.from.y + (j.to.y - j.from.y) * e - Math.sin(Math.PI * t) * JUMP_ARC;
-    this.sizeMul = j.from.s + (j.to.s - j.from.s) * e;
-    if (t < 1) return;
-
-    this.pet.x = j.to.x;
-    this.pet.y = j.to.y;
-    this.sizeMul = j.to.s;
-    const landing = j.landing;
-    this.jump = null;
-    this.idleMs = 0;
-
-    if (landing.type === 'perch') {
-      this.perchId = landing.id;
-      this._onLandPerch(landing.id);
-    } else if (landing.walkTo) {
-      this.target = landing.walkTo;
-    }
-  }
+  // 跳的几何在 jump.js；落地后说话与长心情留在这儿，因为它要动 profile 与心情条
 
   /** 跳上落脚点：说一句话 + 开心一下 + 长心情。落脚点本身就是一个兴趣点 */
   _onLandPerch(id) {
@@ -314,30 +240,6 @@ export class Game {
     this._trigger(perch.texts[pass % perch.texts.length], pass === 0 ? MOOD_FIRST_SPOT : MOOD_REPEAT_SPOT);
   }
 
-  /* ---------- 场景 ---------- */
-
-  _switchScene(dir) {
-    const next = this.sceneIndex + dir;
-    const target = this.scenes[next];
-    if (!target) return;
-    this.sceneIndex = next;
-    // 往右走就从左边进来，往左走就从右边进来
-    this._placeAt(target.entry[dir > 0 ? 'right' : 'left']);
-    this.target = null;
-    this.jump = null;
-    this.perchId = null;
-    this.sizeMul = 1;
-    this.bubble = null;
-    this.fade = { t: 0, dur: FADE_MS / 1000 };
-    this.idleMs = 0;
-  }
-
-  _placeAt(entry) {
-    const p = clampToGround(this.scene, toPx(entry).x, toPx(entry).y, this.edgeMargin());
-    this.pet.x = p.x;
-    this.pet.y = p.y;
-  }
-
   /* ---------- 每帧 ---------- */
 
   update(dt) {
@@ -347,19 +249,16 @@ export class Game {
 
     this._updateWeather(dt);
     this._agePrints();
-    if (this.fade) {
-      this.fade.t += dt;
-      if (this.fade.t >= this.fade.dur) this.fade = null;
-    }
+    stepFade(this, dt);
 
     if (this.jump) {
-      this._stepJump(dt);
+      stepJump(this, dt);
       moving = true;
     } else {
-      this._updateShelter();
+      updateShelter(this);
       this._updateWalk(dt);
       moving = Boolean(this.target);
-      this._updateAutonomy();
+      updateAutonomy(this);
     }
 
     if (!moving) this.idleMs += dt * 1000;
@@ -368,13 +267,13 @@ export class Game {
     this._updateSpots();
     this._updateSparrows();
     this._updatePickups();
-    this._updatePose(moving);
+    updatePose(this, moving);
 
     pet.pose = this.pose;
     pet.facing = this.facing;
     pet.bobY = moving ? Math.sin(this.time / 95) * 6 * this.sizeMul : 0;
 
-    this._updateHearts(moving);
+    updateHearts(this, moving);
   }
 
   /** 朝目标走一步 */
@@ -397,79 +296,12 @@ export class Game {
     this._countWalk(step);
   }
 
-  _updatePose(moving) {
-    if (this.forcedPose) {
-      this.pose = this.forcedPose;
-    } else if (this.time < this.happyUntil) {
-      this.pose = 'happy';
-    } else if (this.jump) {
-      this.pose = 'base';
-    } else if (this.perchId) {
-      this.pose = this.idleMs > SLEEP_ON_PERCH_MS ? 'sleep' : 'sit';
-    } else if (moving) {
-      this.pose = this.moveDir.dy < -Math.abs(this.moveDir.dx) * BACK_VIEW_SLOPE ? 'back' : 'base';
-    } else if (this.idleMs > SLEEP_MS) {
-      this.pose = 'sleep';
-    } else if (this.idleMs > SIT_MS) {
-      this.pose = 'sit';
-    } else {
-      this.pose = 'base';
-    }
-  }
-
   /**
-   * 猫的一天：没人管的时候它也会自己找事做。
-   * 睡够了就起来——跳上一个落脚点、去某个点位、或者在街上随便找个地方。
-   * 这条是「回来再看一眼」的理由：你不在，它也在过日子。
+   * 挑一个地面去处。挑法在 autonomy.js，这里只负责把 ARRIVE_DIST 递进去——
+   * 「走到算到」那条判据归走动这一侧，不该让 autonomy 反过来依赖它。
    */
-  _updateAutonomy() {
-    if (this.jump || this.target) return;
-    // 玩家点的停留比没人管的久。放行就说明这次停留用掉了，下面各支自己决定动不动
-    if (this.idleMs < this.holdMs) return;
-    this.holdMs = AUTONOMY_MS;
-
-    const sc = this.scene;
-
-    if (this.perchId) {
-      // 在高处待腻了，跳下来再挑个去处
-      const g = groundOf(sc);
-      this._jumpToGround(
-        g.x0 + (g.x1 - g.x0) * this.rnd(),
-        g.y0 + (g.y1 - g.y0) * 0.7,
-        this._pickGroundTarget(sc),
-      );
-      return;
-    }
-
-    // 下雨不自己动：躲进避雨点就待着，直到雨停。不留这条，5 秒一到它就从屋檐下走开，
-    // 「避雨」只剩五秒。上面高处那支不限，好让雨来时它从墙上下来去躲。
-    if (this.weather.kind === 'rain') return;
-
-    const perches = sc.perches ?? [];
-    if (this.rnd() < PERCH_CHANCE && perches.length) {
-      this._jumpTo(this._scenePerches()[Math.floor(this.rnd() * perches.length)]);
-      return;
-    }
-    this.target = this._pickGroundTarget(sc);
-    this.idleMs = 0;
-  }
-
-  /** 在街上挑一个地面去处：优先点位，其次随便一处。脚下那个点位不算去处，否则这一轮白挑 */
   _pickGroundTarget(sc) {
-    const spots = (sc.spots ?? []).filter(
-      (s) => Math.hypot(toPx(s).x - this.pet.x, toPx(s).y - this.pet.y) > ARRIVE_DIST,
-    );
-    if (this.rnd() < SPOT_CHANCE && spots.length) {
-      const s = spots[Math.floor(this.rnd() * spots.length)];
-      return clampToGround(sc, toPx(s).x, toPx(s).y, this.edgeMargin());
-    }
-    const g = groundOf(sc);
-    return clampToGround(
-      sc,
-      g.x0 + (g.x1 - g.x0) * this.rnd(),
-      g.y0 + (g.y1 - g.y0) * this.rnd(),
-      this.edgeMargin(),
-    );
+    return pickGroundTarget(this, sc, ARRIVE_DIST);
   }
 
   /* ---------- 绘制 ---------- */
@@ -502,14 +334,7 @@ export class Game {
     drawBubble(this);
     this._drawHud();
 
-    if (this.fade) {
-      const a = 1 - Math.min(1, this.fade.t / this.fade.dur);
-      ctx.save();
-      ctx.globalAlpha = a * 0.85;
-      ctx.fillStyle = '#1a1410';
-      ctx.fillRect(0, 0, W, H);
-      ctx.restore();
-    }
+    drawFade(this);
 
     if (this.debug) drawDebug(this);
   }
@@ -558,7 +383,7 @@ export class Game {
   _trigger(text, mood) {
     this.happyUntil = this.time + HAPPY_MS;
     this.bubble = { text, until: this.time + BUBBLE_MS };
-    this._addMood(mood);
+    addMood(this, mood);
     this._persist();
   }
 
@@ -578,16 +403,6 @@ export class Game {
     const next = this.weather.cycle(this.time);
     this._onWeatherChanged(before);
     return next;
-  }
-
-  /** 下雨时猫自己找地方躲。一场雨只接管一次：接管多了会像「点哪都不听」 */
-  _updateShelter() {
-    if (this.weather.kind !== 'rain' || this._shelterDone) return;
-    if (this.target || this.jump || this.perchId) return;
-    this._shelterDone = true;
-    const p = clampToGround(this.scene, toPx(this.scene.shelter).x, toPx(this.scene.shelter).y, this.edgeMargin());
-    this.target = p;
-    this.idleMs = 0;
   }
 
   _updateSparrows() {
@@ -623,7 +438,7 @@ export class Game {
     // 用 while 而不是 if：一步跨过好几段时（掉帧、瞬移）不能只长一点
     while (this._walkSinceMood >= MOOD_PER_STEP) {
       this._walkSinceMood -= MOOD_PER_STEP;
-      this._addMood(1);
+      addMood(this, 1);
     }
 
     if (this.weather.kind !== 'snow') return;
@@ -635,32 +450,10 @@ export class Game {
     }
   }
 
-  /** 心情只涨不跌：没有下降机制，也没有离线上线惩罚 */
-  _addMood(delta) {
-    const before = Math.round(this.mood);
-    this.mood = clampMood(this.mood + delta);
-    this.profile.mood = this.mood;
-    if (Math.round(this.mood) !== before) this._persist();
-  }
-
   _persist() {
     if (!this.onSave) return;
     const res = this.onSave(this.profile);
     if (res && res.ok === false) this.storeOk = false;
-  }
-
-  /** 心情够高、又站着不动时，隔一会儿冒一颗爱心 */
-  _updateHearts(moving) {
-    if (moving || this.mood < MOOD_HAPPY_AT) {
-      this._nextHeartAt = Math.max(this._nextHeartAt, this.time);
-      this.heartUntil = 0;
-      return;
-    }
-    if (this.time >= this._nextHeartAt) {
-      this.heartUntil = this.time + HEART_MS;
-      this._nextHeartAt = this.time + HEART_GAP_MS;
-    }
-    if (this.heartUntil && this.time > this.heartUntil) this.heartUntil = 0;
   }
 
   _drawHud() {
@@ -691,10 +484,4 @@ function flatten(scenes, key) {
 /** 归一化坐标 → 逻辑像素，其余字段原样带着 */
 function withPx(item) {
   return { ...item, ...toPx(item) };
-}
-
-/** 心情夹到 0–100；拿不到数字时用初始值，不让一个坏值把整条心情条画歪 */
-function clampMood(v) {
-  const n = Number.isFinite(v) ? v : MOOD_START;
-  return Math.min(MOOD_MAX, Math.max(MOOD_MIN, n));
 }

@@ -16,8 +16,12 @@ start.bat                     双击启动：起本地服务器并开浏览器�
 index.html                    入口页
 src/main.js                   启动：建画布、加载素材、把浏览器事件翻译成逻辑坐标
 src/game/pet.js               宠物：加载 pet.json，按锚点绘制
-src/game/game.js              纯逻辑：主循环、换姿态、兴趣点、心情、天气推进、拾取与麻雀的判定（不含绘制）
-src/game/render.js            画：兴趣点光环与浮标、气泡、爱心、爪印、调试叠层
+src/game/game.js              纯逻辑：主循环、走动、点击分派、天气推进、兴趣点与拾取判定（不含绘制）
+src/game/jump.js              跳：上落脚点、跳回地面、抛物线推进与落脚点命中
+src/game/autonomy.js          猫的一天：姿态时间线、闲久了自己找事做、下雨躲雨
+src/game/scene-switch.js      换场景：换图、落入口、淡入计时
+src/game/mood.js              心情：涨多少、爱心节拍
+src/game/render.js            画：兴趣点光环与浮标、气泡、爱心、爪印、换场景的淡入、调试叠层
 src/game/hud.js               画：左上角面板（名字、心情条、捡到几件）
 src/game/pickups.js           小物件：拾取状态与画法
 src/game/sparrows.js          麻雀：三态与画法
