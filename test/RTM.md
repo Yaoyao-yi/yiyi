@@ -88,6 +88,15 @@
 
 运行：`node --test test/integration/scene.test.mjs`
 
-## 六、本表不覆盖的部分
+## 六、城与存档
+
+| 用例编号 | 评估对象 | 业务可观察结果 | 服务需求 | 用例档 |
+|---|---|---|---|---|
+| CITY 1-1 | cities/index.js 的 assertUniqueSceneIds 与注册表 | 数据里两个场景重名时，加载抛错、消息点名两处；改回不重名则正常进井巷巷口 | 需求「三」第 4 条（做三四座城，场景 id 不许撞） | test/integration/city.test.mjs |
+| CITY 1-2 | normalizeProfile 与 cityOf | 用上一版存档打开，不判坏档、落在井巷、猫在原位；存档已带 city 时原样读回；city 写成不存在的值时落默认城，不抛 | 需求「四」第 1 条（领养一只宠物） | test/integration/city.test.mjs |
+
+运行：`node --test test/integration/city.test.mjs`
+
+## 七、本表不覆盖的部分
 
 美术表现类验收——脚底是否踩在同一条线上、猫在高处站上去大小是否合适、可行走边界与画面里的地面是否吻合——靠人眼比对渲染结果，判定方法写在设计档的「七、验收标准」里，不进自动化用例。

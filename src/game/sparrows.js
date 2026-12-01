@@ -1,5 +1,5 @@
 // 麻雀：街上唯一的别的活物。停在每个场景的几个点上，猫走近就飞走，几秒后落回来。
-// 位置是地图数据，写在 scene/scenes.js 里；这里只管状态与画法。
+// 位置是地图数据，写在 scene/cities/jingxiang.js 里；这里只管状态与画法。
 
 export const SPARROW_SCARE = 150; // 猫到这么近，停着的麻雀起飞
 export const SPARROW_FLY_MS = 700; // 起飞到离场（飞走那段要看得见）

@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Game } from '../../src/game/game.js';
 import {
-  SCENE, SCENES, SPOT_REARM, SPOT_RADIUS, toPx, clampToGround,
+  SCENE, SPOT_REARM, SPOT_RADIUS, toPx, clampToGround,
 } from '../../src/scene/scenes.js';
+import { CITIES } from '../../src/scene/cities/index.js';
+
+const SCENES = CITIES[0].scenes;
 
 const petData = JSON.parse(
   fs.readFileSync(new URL('../../assets/pets/cat/pet.json', import.meta.url), 'utf8'),

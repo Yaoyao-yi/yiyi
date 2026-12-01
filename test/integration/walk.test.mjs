@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Game, ARRIVE_DIST, AUTONOMY_MS, ORDER_HOLD_MS, BASE_HEIGHT, JUMP_MS } from '../../src/game/game.js';
-import { SCENE, SCENES, groundOf, toPx } from '../../src/scene/scenes.js';
+import { SCENE, groundOf, toPx } from '../../src/scene/scenes.js';
+import { CITIES } from '../../src/scene/cities/index.js';
+
+const SCENES = CITIES[0].scenes;
 
 const petData = JSON.parse(
   fs.readFileSync(new URL('../../assets/pets/cat/pet.json', import.meta.url), 'utf8'),

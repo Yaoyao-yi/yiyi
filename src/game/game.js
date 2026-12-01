@@ -1,7 +1,8 @@
 import {
-  SCENE, SCENES, SCENE_EDGE, SPOT_REARM, SPOT_RADIUS, PERCH_HIT,
+  SCENE, SCENE_EDGE, SPOT_REARM, SPOT_RADIUS, PERCH_HIT,
   toPx, clampToGround, neighborOf,
 } from '../scene/scenes.js';
+import { DEFAULT_CITY } from '../scene/cities/index.js';
 import { Weather, drawWeatherBack, drawWeatherFront } from '../scene/weather.js';
 import { createSparrows, updateSparrows, drawSparrows } from './sparrows.js';
 import { createPickups, collectPickups, drawPickups } from './pickups.js';
@@ -41,7 +42,7 @@ export { PERCH_HIT };
 
 // 游戏只做逻辑，DOM 事件由 main.js 翻译成逻辑坐标后调进来。
 export class Game {
-  constructor({ ctx, W, H, pet, scenes = SCENES, profile = null, onSave = null, rnd = Math.random }) {
+  constructor({ ctx, W, H, pet, scenes = DEFAULT_CITY.scenes, profile = null, onSave = null, rnd = Math.random }) {
     this.ctx = ctx;
     this.W = W;
     this.H = H;

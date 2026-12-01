@@ -5,11 +5,14 @@ import { Game, EGG_TEXT } from '../../src/game/game.js';
 import { PICK_RADIUS } from '../../src/game/pickups.js';
 import { SPARROW_SCARE } from '../../src/game/sparrows.js';
 import {
-  SCENE, SCENES, clampToGround, toPx,
+  SCENE, clampToGround, toPx,
 } from '../../src/scene/scenes.js';
+import { CITIES } from '../../src/scene/cities/index.js';
 import {
   readSave, emptyProfile, normalizeProfile, SAVE_KEY,
 } from '../../src/game/save.js';
+
+const SCENES = CITIES[0].scenes;
 
 const petData = JSON.parse(
   fs.readFileSync(new URL('../../assets/pets/cat/pet.json', import.meta.url), 'utf8'),

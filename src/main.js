@@ -1,6 +1,7 @@
 import { loadPet } from './game/pet.js';
 import { Game } from './game/game.js';
-import { SCENES, SCENE, loadSceneImage } from './scene/scenes.js';
+import { SCENE, loadSceneImage } from './scene/scenes.js';
+import { CITIES, cityOf, assertUniqueSceneIds } from './scene/cities/index.js';
 import { readSave, writeSave, clearSave, normalizeName, isAdopted } from './game/save.js';
 
 const { w: W, h: H } = SCENE;
@@ -61,10 +62,15 @@ function startGame({ pet, scenes }) {
 }
 
 async function main() {
+  // 场景 id 是存档里到访次数的前半截键：重名会把两座城的进度串成一份。
+  // 这句在 try 里跑，数据写错时玩家停在那块失败面板上，而不是黑着屏继续玩
+  assertUniqueSceneIds(CITIES);
+
+  const city = cityOf(profile.city);
   const pet = await loadPet('assets/pets/cat/pet.json', 'assets/pets/cat/');
   // 三张场景图一次全加载：换场景时不能再等网络，否则会卡一下
   const scenes = [];
-  for (const s of SCENES) scenes.push({ ...s, imageEl: await loadSceneImage(s.image) });
+  for (const s of city.scenes) scenes.push({ ...s, imageEl: await loadSceneImage(s.image) });
   const assets = { pet, scenes };
 
   if (isAdopted(profile)) {
@@ -87,6 +93,7 @@ async function main() {
       ...profile,
       name: normalizeName(nameInput.value),
       adoptedAt: new Date().toISOString(),
+      city: city.id,
     };
     const res = writeSave(profile);
     if (!res.ok) noteStorage('这台浏览器存不住进度，关掉页面就没了。');

@@ -15,7 +15,7 @@ export const DEFAULT_NAME = '团子';
 export const NAME_MAX = 8;
 
 export function emptyProfile() {
-  return { v: SAVE_VERSION, name: '', adoptedAt: null, visits: {}, mood: 50, walked: 0, picked: [] };
+  return { v: SAVE_VERSION, name: '', adoptedAt: null, visits: {}, mood: 50, walked: 0, picked: [], city: null };
 }
 
 /** 名字规则：去首尾空白、截到 8 字、留空用默认名。截断而不报错——输入框就在眼前 */
@@ -42,6 +42,8 @@ export function normalizeProfile(raw) {
   if (typeof raw.walked !== 'number' || !Number.isFinite(raw.walked)) return null;
   // picked 是后加的字段：缺了当「都没捡」，不判坏档。加了字段不该让老玩家丢猫
   if (raw.picked !== undefined && !Array.isArray(raw.picked)) return null;
+  // city 同理：缺了当「没记过」，落默认城；写了就得是字符串，类型不对仍算坏档
+  if (raw.city !== undefined && raw.city !== null && typeof raw.city !== 'string') return null;
 
   const visits = {};
   for (const [id, n] of Object.entries(raw.visits)) {
@@ -60,6 +62,7 @@ export function normalizeProfile(raw) {
     mood: Math.min(100, Math.max(0, Math.round(raw.mood))),
     walked: Math.max(0, raw.walked),
     picked: [...new Set(picked)],
+    city: typeof raw.city === 'string' ? raw.city : null,
   };
 }
 
