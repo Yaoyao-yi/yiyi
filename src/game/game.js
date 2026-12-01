@@ -35,6 +35,10 @@ export { MOOD_PER_STEP };
 const SPEED = 250;           // 逻辑像素/秒
 export const BASE_HEIGHT = 390; // 地面上的基准姿态高度（逻辑像素），占屏高约两成
 
+/** 影子椭圆的半径系数，都乘在基准高度上。分享图要用同一份，各写一遍就有张图的影子悄悄变形 */
+export const SHADOW_RX = 0.24;
+export const SHADOW_RY = 0.07;
+
 export const ARRIVE_DIST = 6;
 // 开局出生点（归一化坐标）：Game 起来时宠物没带坐标就放这儿。
 // 单独起个名，是因为数据作者要拿它量麻雀与小物件的安全距离（见 streets 用例 PET 3-11）
@@ -144,7 +148,7 @@ export class Game {
   drawnBox(poseKey = this.pet.pose) {
     const pet = this.pet;
     const pose = pet.data.poses[poseKey] ?? pet.refPose;
-    const s = (BASE_HEIGHT / pet.refPose.h) * this.sizeMul * pet.data.size * pose.scale;
+    const s = drawBaseScaleOf(pet, this.sizeMul) * pose.scale;
     return { w: pose.w * s, h: pose.h * s };
   }
 
@@ -368,15 +372,15 @@ export class Game {
     ctx.beginPath();
     ctx.ellipse(
       pet.x, pet.y,
-      BASE_HEIGHT * 0.24 * this.sizeMul * size,
-      BASE_HEIGHT * 0.07 * this.sizeMul * size,
+      BASE_HEIGHT * SHADOW_RX * this.sizeMul * size,
+      BASE_HEIGHT * SHADOW_RY * this.sizeMul * size,
       0, 0, Math.PI * 2,
     );
     ctx.fill();
     ctx.restore();
 
-    // 画多大只由这一处决定：另外几处只管命中框、影子、律动和余量，都不产生可见的大小
-    pet.draw(ctx, (BASE_HEIGHT / pet.refPose.h) * this.sizeMul * size);
+    // 游戏里画多大只由这一处决定：另外几处只管命中框、影子、律动和余量，都不产生可见的大小
+    pet.draw(ctx, drawBaseScaleOf(pet, this.sizeMul));
     drawWeatherFront(ctx, W, H, this.weather);
     drawHearts(this);
     drawBubble(this);
@@ -480,6 +484,17 @@ function widestHalfOf(petData) {
   return Math.max(
     ...Object.values(petData.poses).map((p) => ((p.w / ref.h) * p.scale) / 2),
   ) * petData.size;
+}
+
+/**
+ * 画幅公式：把基准姿态画成多少倍。整串只在这儿算一份——
+ * Game.draw 的 pet.draw、drawnBox() 的命中框、影子与分享图都用它，
+ * 别处再推一遍，`size` 或基准高度一改就会有一张图静默画错。
+ *
+ * sizeMul 是落脚点那套远近系数；分享图传 1，按地面尺寸画。
+ */
+export function drawBaseScaleOf(pet, sizeMul) {
+  return (BASE_HEIGHT / pet.refPose.h) * sizeMul * pet.data.size;
 }
 
 /**

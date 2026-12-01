@@ -1,11 +1,12 @@
 import { loadPet } from './game/pet.js';
-import { Game, edgeMarginOf } from './game/game.js';
+import { Game, edgeMarginOf, drawBaseScaleOf } from './game/game.js';
+import { composeShare, shareFileName } from './share/index.js';
 import { PETS, petOf, petCardOf, loadPetTable, assertPetPoses } from './pets/index.js';
 import { SCENE, loadSceneImage } from './scene/scenes.js';
 import { CITIES, cityOf, assertUniqueCityIds, assertUniqueSceneIds } from './scene/cities/index.js';
 import { destinationsOf, startTravel, assertStations } from './game/transit.js';
 import {
-  readSave, writeSave, clearSave, isAdopted, adoptProfile,
+  readSave, writeSave, clearSave, isAdopted, adoptProfile, DEFAULT_NAME,
 } from './game/save.js';
 
 const { w: W, h: H } = SCENE;
@@ -24,6 +25,11 @@ const goBtn = document.getElementById('adopt-go');
 const routePanel = document.getElementById('route');
 const routeRow = document.getElementById('route-row');
 const routeClose = document.getElementById('route-close');
+const shareBtn = document.getElementById('share');
+const sharePanel = document.getElementById('share-panel');
+const sharePreview = document.getElementById('share-preview');
+const shareSave = document.getElementById('share-save');
+const shareClose = document.getElementById('share-close');
 
 function fit() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -140,6 +146,7 @@ function startGame({ pet, scenes, storeOk }) {
   game.start();
   adoptCard.hidden = true;
   readoptBtn.hidden = false;
+  shareBtn.hidden = false;
   syncRoute();
 }
 
@@ -172,6 +179,63 @@ function syncRoute() {
     }
   }
   requestAnimationFrame(syncRoute);
+}
+
+/** 关掉分享面板，顺手把这张图放掉：存完就关的话，3.6 MB 的 blob 不必挂到下次点开 */
+function closeShare() {
+  sharePanel.hidden = true;
+  if (!sharePreview.src) return;
+  URL.revokeObjectURL(sharePreview.src);
+  sharePreview.removeAttribute('src');
+  shareSave.removeAttribute('href');
+}
+
+/**
+ * 存一张图：右上角按钮 → 一块 1080×1920 的离屏画布合成 → 面板里预览与保存。
+ * 合成本身是纯函数（src/share），这里只负责把「此刻」这一份游戏状态递进去。
+ */
+function openShare() {
+  if (!game) return;
+  // 线路图与分享面板都是底部固定槽位，同时在屏会摞在一起：
+  // 用既有的那个字段收掉它，线路图下一帧自己消失（与 main.js、transit.js 关面板同一写法）
+  game.stationOpen = false;
+
+  const pet = game.pet;
+  const poseKey = pet.pose;
+  const name = game.profile.name || DEFAULT_NAME;
+  const cityName = cityOf(game.profile.city).name;
+
+  const shot = document.createElement('canvas');
+  shot.width = SCENE.w;
+  shot.height = SCENE.h;
+  composeShare(shot.getContext('2d'), {
+    sceneImage: game.scene.imageEl,
+    petImage: pet.images[poseKey],
+    pose: pet.data.poses[poseKey],
+    poseKey,
+    facing: pet.facing,
+    // sizeMul 归 1：分享图按地面尺寸画，与它此刻站在哪没有透视关系
+    baseScale: drawBaseScaleOf(pet, 1),
+    // 影子乘在地面高度上（与游戏同一条）：要基准姿态的高度，与此刻的姿态无关
+    refH: pet.refPose.h,
+    name,
+    cityName,
+    mood: game.mood,
+  });
+
+  shot.toBlob((blob) => {
+    if (!blob) {
+      // 编码失败没有别的路可走：与「重新领养」清档失败同一种做法，直接说明白
+      window.alert('这张图没生成出来，再点一次试试；还不行就换个浏览器。');
+      return;
+    }
+    // 上一次的预览是 blob URL，换掉前先放掉，别攒着
+    if (sharePreview.src) URL.revokeObjectURL(sharePreview.src);
+    sharePreview.src = URL.createObjectURL(blob);
+    shareSave.href = sharePreview.src;
+    shareSave.download = shareFileName({ cityName, name });
+    sharePanel.hidden = false;
+  }, 'image/png');
 }
 
 async function main() {
@@ -264,6 +328,8 @@ try {
 
 // 浏览器事件在这里翻译成逻辑坐标，游戏本身不碰 DOM
 canvas.addEventListener('pointerdown', (ev) => {
+  // 与线路图同一个做法：点画面就把面板收起来
+  closeShare();
   if (!game) return;
   const rect = canvas.getBoundingClientRect();
   game.pointerDown(
@@ -274,6 +340,8 @@ canvas.addEventListener('pointerdown', (ev) => {
 routeClose.addEventListener('click', () => {
   if (game) game.stationOpen = false;
 });
+shareBtn.addEventListener('click', openShare);
+shareClose.addEventListener('click', closeShare);
 
 
 window.addEventListener('keydown', (ev) => {
