@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>宠物城市 · 试验场</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0f1318; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  #game { display: block; touch-action: none; }
+  #hint {
+    position: fixed; left: 12px; bottom: 10px;
+    color: #7e8b99; font: 13px/1.5 system-ui, "Microsoft YaHei", sans-serif;
+    pointer-events: none; user-select: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hint">点击地面走过去 · 点猫它会开心 · 1~5 切姿态 · 0 自动 · D 调试</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

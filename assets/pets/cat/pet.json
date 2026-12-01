@@ -1,0 +1,47 @@
+{
+  "id": "cat",
+  "name": "橘白猫",
+  "reference": "base",
+  "poses": {
+    "base": {
+      "file": "base.png",
+      "w": 595,
+      "h": 775,
+      "anchorX": 325,
+      "anchorY": 758,
+      "scale": 1
+    },
+    "back": {
+      "file": "back.png",
+      "w": 607,
+      "h": 823,
+      "anchorX": 340,
+      "anchorY": 806,
+      "scale": 1.069
+    },
+    "sit": {
+      "file": "sit.png",
+      "w": 559,
+      "h": 900,
+      "anchorX": 351,
+      "anchorY": 883,
+      "scale": 0.916
+    },
+    "sleep": {
+      "file": "sleep.png",
+      "w": 748,
+      "h": 736,
+      "anchorX": 441,
+      "anchorY": 719,
+      "scale": 1.14
+    },
+    "happy": {
+      "file": "happy.png",
+      "w": 704,
+      "h": 863,
+      "anchorX": 402,
+      "anchorY": 846,
+      "scale": 0.974
+    }
+  }
+}

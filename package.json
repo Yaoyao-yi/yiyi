@@ -1,0 +1,14 @@
+{
+  "name": "pet-city",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "领养一只宠物，带它在手绘虚拟城市里散步的网页小游戏",
+  "scripts": {
+    "sprites": "node tools/build-sprites.mjs",
+    "dev": "node tools/serve.mjs"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.6"
+  }
+}
