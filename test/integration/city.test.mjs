@@ -7,8 +7,10 @@ import {
 import {
   emptyProfile, normalizeProfile, readSave, writeSave, adoptProfile,
 } from '../../src/game/save.js';
-import { Game, EGG_TEXT } from '../../src/game/game.js';
-import { SCENE } from '../../src/scene/scenes.js';
+import { Game, EGG_TEXT, SPAWN, edgeMarginOf } from '../../src/game/game.js';
+import { SCENE, toPx } from '../../src/scene/scenes.js';
+import { destinationsOf, startTravel, assertStations, TRAVEL_HOLD_MS } from '../../src/game/transit.js';
+import { FADE_MS } from '../../src/game/scene-switch.js';
 
 const petData = JSON.parse(
   fs.readFileSync(new URL('../../assets/pets/cat/pet.json', import.meta.url), 'utf8'),
@@ -249,5 +251,193 @@ test('CITY 1-7 每个场景的左右入口都朝着对面：往右走落左边�
       );
     }
   }
+});
+
+/* ---------- 交通：走到站点、换一座城 ---------- */
+
+// 用例里的「加载器」：不碰图片，直接把目标城的场景数据当加载结果
+const loadScenes = async (city) => city.scenes;
+// 让 onTravel 的 promise 落地：同步循环里微任务永远轮不到
+const flush = () => new Promise((r) => setImmediate(r));
+
+function travelGame(cityId, extra = {}) {
+  return new Game({
+    ctx: null, W: SCENE.w, H: SCENE.h, pet: newPet(),
+    scenes: cityOf(cityId).scenes,
+    profile: { ...emptyProfile(), name: '阿走', city: cityId },
+    onTravel: loadScenes,
+    ...extra,
+  });
+}
+
+/** 推进若干秒：一帧 16 毫秒 */
+function run(g, seconds) {
+  const step = 0.016;
+  for (let t = 0; t < seconds; t += step) g.update(step);
+}
+
+test('TRANSIT 1 每座城的站点都在进城第一张图上、落在地面带里、而且猫走得到', () => {
+  const pet = newPet();
+  assert.doesNotThrow(() => assertStations(CITIES, edgeMarginOf(pet)));
+
+  for (const city of CITIES) {
+    assert.equal(
+      city.station.sceneId, city.scenes[0].id,
+      `${city.name} 的站点不在进城第一张图上`,
+    );
+  }
+
+  // 红侧一：站点搬到第二张图上
+  const base = cityOf('tikan');
+  assert.throws(
+    () => assertStations([{ ...base, station: { ...base.station, sceneId: 'platform' } }], edgeMarginOf(pet)),
+    /platform/,
+    '站点画在非第一张图上时必须报错',
+  );
+
+  // 红侧二：坐标落在地面带里，但猫站不上去（可站右界只到 833）
+  const hebu = cityOf('hebu');
+  assert.throws(
+    () => assertStations([{ ...hebu, station: { ...hebu.station, x: 0.9 } }], edgeMarginOf(pet)),
+    /走不到/,
+    '站点在猫走不到的地方时必须报错',
+  );
+});
+
+test('TRANSIT 2 点站点标记：走过去才开线路图，列的是另外三座城', () => {
+  const g = travelGame('jingxiang');
+  const st = g.station;
+  assert.ok(st, '井巷巷口应该有站点');
+
+  g.pointerDown(st.x, st.y - 40); // 点在牌子范围里
+  assert.ok(g.travelTarget, '点站点该记下目标点');
+  assert.equal(g.stationOpen, false, '刚点还没到，面板不该先弹');
+
+  run(g, 6);
+  assert.equal(g.stationOpen, true, '走到站点后线路图该开了');
+
+  const dests = destinationsOf('jingxiang');
+  assert.equal(dests.length, 3, '线路图该列另外三座城');
+  assert.ok(!dests.some((c) => c.id === 'jingxiang'), '线路图不该把自己列成目的地');
+});
+
+test('TRANSIT 2b 点站点附近的地面，猫走到旁边不算到站', () => {
+  // 判据是「走到当初点的那个点上」，不是「离站点多近」：
+  // 按半径判的话，这一下会把面板默默弹开，玩家只是点了一下地面
+  const g = travelGame('jingxiang');
+  const st = g.station;
+
+  g.pointerDown(0, 1400); // 贴着左边缘点，夹取后落在 (247, 1400)，离站点只有 46 像素
+  run(g, 6);
+
+  const d = Math.hypot(g.pet.x - st.x, g.pet.y - st.y);
+  assert.ok(d < 96, `前提：猫停在离站点 ${Math.round(d)} 像素的地方（< 96）`);
+  assert.equal(g.stationOpen, false, '点的是地面，走到站点旁边也不该弹线路图');
+});
+
+test('TRANSIT 3 选环线：过场结束后停在街角，人落在出生点，城写进存档', async () => {
+  const saved = [];
+  const g = travelGame('jingxiang', {
+    onSave: (p) => { saved.push({ ...p, picked: [...p.picked] }); return { ok: true }; },
+  });
+  const dest = destinationsOf('jingxiang').find((c) => c.id === 'huanxian');
+
+  const st = g.station;
+  g.pointerDown(st.x, st.y);
+  run(g, 6);
+  assert.equal(g.stationOpen, true, '前提：面板已经开着');
+
+  assert.equal(startTravel(g, dest), true);
+  assert.equal(g.stationOpen, false, '出发时面板该收起来');
+  assert.ok(g.travel, '出发后应挂着过场状态');
+
+  await flush();
+  run(g, (FADE_MS + TRAVEL_HOLD_MS) / 1000 + 0.2);
+
+  assert.equal(g.travel, null, '过场结束后不该还挂着过场状态');
+  assert.equal(g.scene.id, 'corner', '落到环线的第一张图上');
+  assert.equal(g.profile.city, 'huanxian', '存档里的城没换成环线');
+  assert.equal(g.eggText, cityOf('huanxian').egg, '彩蛋句该换成环线那句');
+
+  const spawn = toPx(SPAWN);
+  const dx = Math.abs(g.pet.x - spawn.x);
+  const dy = Math.abs(g.pet.y - spawn.y);
+  assert.ok(dx < 1 && dy < 1, `人没落在出生点，偏了 ${Math.round(dx)}, ${Math.round(dy)}`);
+
+  assert.ok(saved.length >= 1, '换城该落一次档');
+  assert.equal(saved.at(-1).city, 'huanxian', '落档时写的不是新城的 id');
+
+  // 到站招呼：落地那句要说出来。数据字段在 station.arrive 上，
+  // 读成 city.arrive 的话这里永远是 undefined——过场照常结束，只是不发一语
+  assert.ok(g.bubble, '落地时该冒一句到站招呼');
+  assert.equal(g.bubble.text, cityOf('huanxian').station.arrive, '到站那句不是环线的');
+});
+
+test('TRANSIT 4 过场期间点画面不改变目的地，过场结束后只换一次城', async () => {
+  const g = travelGame('jingxiang');
+  const dest = destinationsOf('jingxiang').find((c) => c.id === 'tikan');
+  startTravel(g, dest);
+
+  g.pointerDown(100, 1500);
+  g.pointerDown(900, 1700);
+  g.pointerDown(40, 1600);
+
+  assert.equal(g.travel.dest.id, 'tikan', '过场里的点击改掉了目的地');
+
+  await flush();
+  run(g, 2.0);
+
+  assert.equal(g.travel, null);
+  assert.equal(g.scene.id, 'stairs', '应该只换到了梯坎');
+  assert.equal(g.profile.city, 'tikan');
+});
+
+test('TRANSIT 5 去一趟再回来，到访次数与捡到的东西都还在', async () => {
+  const g = travelGame('jingxiang');
+  const spot = g.spots.find((s) => s.scene === g.scene.id);
+  const pick = g.pickups.find((p) => p.scene === g.scene.id);
+
+  // 先在井巷留下进度的痕迹：一个点位到访 3 次，一件小东西已经捡过
+  g.profile.visits[spot.id] = 3;
+  g.profile.picked.push(pick.id);
+
+  // 井巷 → 环线
+  const away = destinationsOf('jingxiang').find((c) => c.id === 'huanxian');
+  startTravel(g, away);
+  await flush();
+  run(g, 2.0);
+  assert.equal(g.profile.city, 'huanxian');
+
+  // 环线 → 井巷：走到环线街角的站点再出发
+  const st = g.station;
+  assert.ok(st, '环线街角应该有站点');
+  g.pointerDown(st.x, st.y);
+  run(g, 6);
+  assert.equal(g.stationOpen, true, '前提：在环线也能走到站点');
+
+  const back = destinationsOf('huanxian').find((c) => c.id === 'jingxiang');
+  startTravel(g, back);
+  await flush();
+  run(g, 2.0);
+
+  assert.equal(g.profile.city, 'jingxiang', '没回到井巷');
+  assert.equal(g.profile.visits[spot.id], 3, '存档里的到访次数被换城弄丢了');
+
+  const again = g.spots.find((s) => s.id === spot.id);
+  assert.ok(again, '回城后这个兴趣点不见了');
+  assert.equal(again.visits, 3, '回城后没有按存档播种，到访次数会从 0 重新算');
+
+  const repicked = g.pickups.find((p) => p.id === pick.id);
+  assert.ok(repicked, '回城后这件小东西不见了');
+  assert.equal(repicked.taken, true, '回城后已经捡过的东西又回到地上');
+});
+
+test('TRANSIT 6 没有加载器时不起过场，画面不会永远黑着', () => {
+  const g = travelGame('jingxiang');
+  g.onTravel = null;
+  const dest = destinationsOf('jingxiang').find((c) => c.id === 'tikan');
+
+  assert.equal(startTravel(g, dest), false, '没有加载器时不该起过场');
+  assert.equal(g.travel, null, '没有加载器却挂上了 travel——黑屏不会结束，点哪儿都没反应');
 });
 

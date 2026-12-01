@@ -1,23 +1,27 @@
 import {
-  SCENE, SCENE_EDGE, SPOT_REARM, SPOT_RADIUS, PERCH_HIT,
+  SCENE, SCENE_EDGE, PERCH_HIT,
   toPx, clampToGround, neighborOf,
 } from '../scene/scenes.js';
 import { DEFAULT_CITY, cityOf } from '../scene/cities/index.js';
 import { Weather, drawWeatherBack, drawWeatherFront } from '../scene/weather.js';
-import { createSparrows, updateSparrows, drawSparrows } from './sparrows.js';
-import { createPickups, collectPickups, drawPickups } from './pickups.js';
+import { drawSparrows } from './sparrows.js';
+import { drawPickups } from './pickups.js';
 import { drawHud } from './hud.js';
 import {
-  PRINT_MS, EGG_MS,
   drawSpots, drawPerches, drawBubble, drawHearts, drawPrints, drawDebug, drawFade,
+  drawStation, drawTravel,
 } from './render.js';
 import { emptyProfile, DEFAULT_NAME } from './save.js';
+import {
+  BUBBLE_MS, HAPPY_MS, stepSpots, stepSparrows, stepPickups, agePrints,
+} from './world.js';
 import { JUMP_MS, perchAt, jumpToPerch, jumpToGround, stepJump } from './jump.js';
 import {
   AUTONOMY_MS, ORDER_HOLD_MS, BACK_VIEW_SLOPE,
   updateAutonomy, updatePose, updateShelter, pickGroundTarget,
 } from './autonomy.js';
 import { switchScene, placeAt, stepFade } from './scene-switch.js';
+import { STATION_HIT, buildWorld, stationAt, stepTravel, updateStation } from './transit.js';
 import {
   clampMood, addMood, updateHearts,
   MOOD_PER_STEP, MOOD_FIRST_SPOT, MOOD_REPEAT_SPOT, MOOD_HAPPY_AT,
@@ -35,17 +39,18 @@ export const ARRIVE_DIST = 6;
 // 开局出生点（归一化坐标）：Game 起来时宠物没带坐标就放这儿。
 // 单独起个名，是因为数据作者要拿它量麻雀与小物件的安全距离（见 streets 用例 PET 3-11）
 export const SPAWN = { x: 0.5, y: 0.88 };
-export const HAPPY_MS = 1500;
-const BUBBLE_MS = 3200;
 const PRINT_EVERY = 40;
 const PRINT_MAX = 40;
 export const EGG_TEXT = '这条巷子让我走遍了。';
 
+export { HAPPY_MS };
+
 export { PERCH_HIT };
+export { STATION_HIT };
 
 // 游戏只做逻辑，DOM 事件由 main.js 翻译成逻辑坐标后调进来。
 export class Game {
-  constructor({ ctx, W, H, pet, scenes = DEFAULT_CITY.scenes, profile = null, onSave = null, storeOk = true, rnd = Math.random }) {
+  constructor({ ctx, W, H, pet, scenes = DEFAULT_CITY.scenes, profile = null, onSave = null, storeOk = true, rnd = Math.random, onTravel = null, onTravelError = null }) {
     this.ctx = ctx;
     this.W = W;
     this.H = H;
@@ -55,8 +60,6 @@ export class Game {
     this.rnd = rnd;
 
     this.profile = profile ?? emptyProfile();
-    // 彩蛋那句话跟着玩家所在的城走：井巷说巷子，环线说街
-    this.eggText = cityOf(this.profile.city).egg ?? EGG_TEXT;
     this.onSave = onSave;
     this.mood = clampMood(this.profile.mood);
     this.storeOk = storeOk;
@@ -84,22 +87,17 @@ export class Game {
     this.sizeMul = 1;
     this.fade = null;
 
-    // 兴趣点、落脚点、麻雀、小物件全部按场景摊平成一张表，各自带 scene 字段。
-    // 存档里的到达次数按「场景id:点位id」记，跨场景同名也不会串。
-    this.spots = flatten(this.scenes, 'spots').map((s) => {
-      const visits = this.profile.visits[s.id] ?? 0;
-      return {
-        ...toPx(s), id: s.id, scene: s.scene, name: s.name,
-        radius: s.radius ?? SPOT_RADIUS, texts: s.texts,
-        armed: true, visits, visited: visits > 0,
-      };
-    });
-    this.perches = flatten(this.scenes, 'perches').map((p) => ({
-      ...toPx(p), id: p.id, scene: p.scene, name: p.name,
-      scale: p.scale, texts: p.texts,
-    }));
-    this.sparrows = createSparrows(flatten(this.scenes, 'sparrows').map(withPx));
-    this.pickups = createPickups(flatten(this.scenes, 'pickups').map(withPx), this.profile.picked);
+    // 交通：过场状态、线路图开没开、到站的目标点、出生点与加载器
+    this.travel = null;
+    this.stationOpen = false;
+    this.travelTarget = null;
+    this.spawn = SPAWN;
+    this.onTravel = onTravel;
+    this.onTravelError = onTravelError;
+
+    // 兴趣点、落脚点、麻雀、小物件：开局与换城走同一条 buildWorld，
+    // 免得两边各写一份、日后漂成两套规矩
+    buildWorld(this);
 
     this.bubble = null;
     this.weather = new Weather({ now: 0, rnd });
@@ -110,9 +108,7 @@ export class Game {
 
     // 横向余量按**最宽的姿态**算：sleep 比 base 宽出约四成，只按基准姿态
     // 会在画面左右边角把睡着的猫裁掉一截
-    this._widestHalf = Math.max(
-      ...Object.values(pet.data.poses).map((p) => ((p.w / pet.refPose.h) * p.scale) / 2),
-    );
+    this._widestHalf = widestHalfOf(pet);
 
     // 宠物没带坐标时放到出生点；带了就尊重调用方（用例要自己摆位置）
     if (!Number.isFinite(pet.x) || !Number.isFinite(pet.y)) {
@@ -123,6 +119,23 @@ export class Game {
   /** 当前场景的数据 */
   get scene() {
     return this.scenes[this.sceneIndex];
+  }
+
+  /** 彩蛋那句话跟着玩家所在的城走：井巷说巷子，环线说街 */
+  useCityEgg() {
+    this.eggText = cityOf(this.profile.city).egg ?? EGG_TEXT;
+  }
+
+  /** 当前这张图上的站点（像素）。不是站点那张图就没有站 */
+  get station() {
+    const st = cityOf(this.profile.city).station;
+    if (!st || st.sceneId !== this.scene.id) return null;
+    return { ...st, ...toPx(st) };
+  }
+
+  /** 冒一句话，只动气泡不动心情——到站招呼用它 */
+  say(text) {
+    this.bubble = { text, until: this.time + BUBBLE_MS };
   }
 
   /* ---------- 尺寸与命中 ---------- */
@@ -174,6 +187,11 @@ export class Game {
   /** 逻辑坐标下的一次点击 */
   pointerDown(x, y) {
     if (this.jump) return; // 跳的途中不接受新指令，否则落点会被半路改掉
+    if (this.travel) return; // 过场期间不接点击，否则猫会在黑屏里走两步
+
+    // 新的一次点击改掉上一个目标，线路图也跟着收起来
+    this.stationOpen = false;
+    this.travelTarget = null;
 
     if (this.hitPet(x, y)) {
       this.target = null;
@@ -188,6 +206,17 @@ export class Game {
     const perch = perchAt(this, x, y);
     if (perch) {
       if (this.perchId !== perch.id || this.jump) jumpToPerch(this, perch);
+      return;
+    }
+
+    // 站点：走过去才开线路图。判据是「走到当初点的那个点上」，不是「离站点多近」
+    const station = stationAt(this, x, y);
+    if (station) {
+      // 到站判据钉在「猫真正站得到的那一点」上：站点贴着边缘余量时 station 本身
+      // 站不上去，walkTo 会把目标夹回来，拿原坐标判就永远等不到面板
+      const at = clampToGround(this.scene, station.x, station.y, this.edgeMargin());
+      this.travelTarget = { x: at.x, y: at.y };
+      this.walkTo(at.x, at.y);
       return;
     }
 
@@ -254,10 +283,14 @@ export class Game {
     let moving = false;
 
     this._updateWeather(dt);
-    this._agePrints();
+    agePrints(this);
     stepFade(this, dt);
 
-    if (this.jump) {
+    if (this.travel) {
+      // 过场里除了推进时钟什么都不做：走路、自主行动、避雨全停
+      const ev = stepTravel(this, dt);
+      if (ev && ev.type === 'error' && this.onTravelError) this.onTravelError(ev.error);
+    } else if (this.jump) {
       stepJump(this, dt);
       moving = true;
     } else {
@@ -265,14 +298,15 @@ export class Game {
       this._updateWalk(dt);
       moving = Boolean(this.target);
       updateAutonomy(this);
+      updateStation(this, ARRIVE_DIST);
     }
 
     if (!moving) this.idleMs += dt * 1000;
 
     // 先判兴趣点，再定姿态：触发那一帧就该变开心
-    this._updateSpots();
-    this._updateSparrows();
-    this._updatePickups();
+    stepSpots(this);
+    stepSparrows(this);
+    stepPickups(this);
     updatePose(this, moving);
 
     pet.pose = this.pose;
@@ -322,6 +356,7 @@ export class Game {
     drawPrints(this);
     drawPerches(this);
     drawSpots(this);
+    drawStation(this);
     drawPickups(ctx, this._scenePickups(), this.time);
     drawSparrows(ctx, this._sceneSparrows(), this.time);
 
@@ -340,6 +375,7 @@ export class Game {
     drawBubble(this);
     this._drawHud();
 
+    drawTravel(this);
     drawFade(this);
 
     if (this.debug) drawDebug(this);
@@ -364,26 +400,6 @@ export class Game {
   }
 
   /* ---------- 兴趣点与其它 ---------- */
-
-  /** 走到兴趣点附近就触发一次。站在高处不触发地面点位 */
-  _updateSpots() {
-    const pet = this.pet;
-    for (const spot of this._sceneSpots()) {
-      const d = Math.hypot(pet.x - spot.x, pet.y - spot.y);
-      if (spot.armed && !this.perchId && !this.jump && d <= spot.radius) {
-        spot.armed = false;
-        const pass = spot.visits;
-        spot.visits += 1;
-        spot.visited = true;
-        this.profile.visits[spot.id] = spot.visits;
-        this._trigger(spot.texts[pass % spot.texts.length], pass === 0 ? MOOD_FIRST_SPOT : MOOD_REPEAT_SPOT);
-      } else if (!spot.armed && d > spot.radius * SPOT_REARM) {
-        // 走远到 1.25 倍半径才重新武装：站在边界上蹭不会反复触发
-        spot.armed = true;
-      }
-    }
-    if (this.bubble && this.time > this.bubble.until) this.bubble = null;
-  }
 
   /** 一句话 + 开心一下 + 心情 */
   _trigger(text, mood) {
@@ -411,33 +427,6 @@ export class Game {
     return next;
   }
 
-  _updateSparrows() {
-    updateSparrows(this._sceneSparrows(), this.pet, this.time);
-  }
-
-  /** 踩到就叼起来。集齐全部才触发彩蛋。跳的途中 ∥ 在高处不算踩到 */
-  _updatePickups() {
-    if (this.jump || this.perchId) return;
-    const got = collectPickups(this._scenePickups(), this.pet);
-    if (!got.length) return;
-    const merged = new Set(this.profile.picked);
-    for (const item of got) merged.add(item.id);
-    this.profile.picked = [...merged];
-
-    if (this.pickups.every((p) => p.taken)) {
-      this._eggUntil = this.time + EGG_MS;
-      this.bubble = { text: this.eggText, until: this.time + BUBBLE_MS };
-      this.happyUntil = this.time + HAPPY_MS;
-    }
-    this._persist();
-  }
-
-  _agePrints() {
-    if (!this._prints.length) return;
-    this._prints = this._prints.filter((p) => this.time - p.born < PRINT_MS);
-  }
-
-  /** 走动累计：每够一段距离长一点心情 */
   _countWalk(step) {
     this.profile.walked += step;
     this._walkSinceMood += step;
@@ -475,18 +464,18 @@ export class Game {
   }
 }
 
-/** 把这座城各个场景里同名的列表摊平，每项带上 scene、去重后的 id，以及原始 kind */
-function flatten(scenes, key) {
-  const out = [];
-  for (const sc of scenes) {
-    for (const item of sc[key] ?? []) {
-      out.push({ ...item, scene: sc.id, kind: item.id, id: `${sc.id}:${item.id}` });
-    }
-  }
-  return out;
+/** 最宽姿态的半宽，按基准姿态高度归一 */
+function widestHalfOf(pet) {
+  return Math.max(
+    ...Object.values(pet.data.poses).map((p) => ((p.w / pet.refPose.h) * p.scale) / 2),
+  );
 }
 
-/** 归一化坐标 → 逻辑像素，其余字段原样带着 */
-function withPx(item) {
-  return { ...item, ...toPx(item) };
+/**
+ * 宠物左右各要留多远才不会被画面边缘裁掉（逻辑像素）。
+ * 对外开这个口子，是为了让「站点走不走得到」那条闸能用同一份算术——
+ * 闸自己再推一遍公式，改姿态时两边就会漂。
+ */
+export function edgeMarginOf(pet) {
+  return widestHalfOf(pet) * BASE_HEIGHT;
 }

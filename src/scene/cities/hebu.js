@@ -13,6 +13,15 @@ export const hebu = {
   id: 'hebu',
   name: '河埠',
   egg: '这一路都摸遍了。',
+  // 站点：河埠渡口
+  station: {
+    sceneId: 'bridgehead',
+    x: 0.25,
+    y: 0.75,
+    label: '河埠渡口',
+    kind: 'ferry',
+    arrive: '船靠岸了，水声还在耳朵里。',
+  },
   scenes: [
     {
       id: 'bridgehead',

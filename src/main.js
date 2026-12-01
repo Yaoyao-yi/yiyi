@@ -1,7 +1,8 @@
 import { loadPet } from './game/pet.js';
-import { Game } from './game/game.js';
+import { Game, edgeMarginOf } from './game/game.js';
 import { SCENE, loadSceneImage } from './scene/scenes.js';
 import { CITIES, cityOf, assertUniqueCityIds, assertUniqueSceneIds } from './scene/cities/index.js';
+import { destinationsOf, startTravel, assertStations } from './game/transit.js';
 import {
   readSave, writeSave, clearSave, isAdopted, adoptProfile,
 } from './game/save.js';
@@ -16,6 +17,9 @@ const storeNote = document.getElementById('store-note');
 const readoptBtn = document.getElementById('readopt');
 const cityRow = document.getElementById('city-row');
 const goBtn = document.getElementById('adopt-go');
+const routePanel = document.getElementById('route');
+const routeRow = document.getElementById('route-row');
+const routeClose = document.getElementById('route-close');
 
 function fit() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -84,6 +88,9 @@ function renderCityPicker(picked, onChange) {
 function startGame({ pet, scenes, storeOk }) {
   game = new Game({
     ctx, W, H, pet, scenes, profile, storeOk,
+    // 换城时的三张图由这里加载；失败走启动期同一条路，不留半张缺图的场景
+    onTravel: (dest) => loadCityScenes(dest),
+    onTravelError: (err) => fail(err),
     onSave: (p) => {
       const res = writeSave(p);
       // 写不进去不打断游戏：画布左上角会一直挂着提示，别让人白玩一场
@@ -95,6 +102,38 @@ function startGame({ pet, scenes, storeOk }) {
   game.start();
   adoptCard.hidden = true;
   readoptBtn.hidden = false;
+  syncRoute();
+}
+
+// 线路图：到站才弹。面板只管画，可断言的东西在 game.stationOpen 与 destinationsOf 那一边
+function renderRoute(cityId) {
+  routeRow.textContent = '';
+  for (const city of destinationsOf(cityId)) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'city';
+
+    const img = document.createElement('img');
+    img.src = city.scenes[0].image;
+    img.alt = '';
+    const label = document.createElement('span');
+    label.textContent = city.name;
+
+    btn.append(img, label);
+    btn.addEventListener('click', () => startTravel(game, city));
+    routeRow.append(btn);
+  }
+}
+
+function syncRoute() {
+  if (game) {
+    const show = Boolean(game.stationOpen) && !game.travel;
+    if (show !== !routePanel.hidden) {
+      routePanel.hidden = !show;
+      if (show) renderRoute(game.profile.city);
+    }
+  }
+  requestAnimationFrame(syncRoute);
 }
 
 async function main() {
@@ -105,6 +144,9 @@ async function main() {
   assertUniqueCityIds(CITIES);
 
   const pet = await loadPet('assets/pets/cat/pet.json', 'assets/pets/cat/');
+  // 站点闸：图要对、落在地面带里、而且要猫走得到。
+  // 与素材加载同在 try 里，写错时玩家停在失败面板上，而不是对着一个点不开的车站干等
+  assertStations(CITIES, edgeMarginOf(pet));
 
   // 有猫：直接进存档里记着的那座城，领养卡都不用点亮
   if (isAdopted(profile)) {
@@ -175,6 +217,10 @@ canvas.addEventListener('pointerdown', (ev) => {
     ((ev.clientY - rect.top) / rect.height) * H,
   );
 });
+routeClose.addEventListener('click', () => {
+  if (game) game.stationOpen = false;
+});
+
 
 window.addEventListener('keydown', (ev) => {
   if (game) game.handleKey(ev.key);

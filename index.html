@@ -68,11 +68,32 @@
   }
   #adopt-go:hover { background: #f0b155; }
   #store-note { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: #ffb4a8; }
+
+  /* 线路图：从底部弹出一排城。不做全屏遮罩——点画面任意处就收起来 */
+  #route {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 3;
+    padding: 14px 14px 18px; box-sizing: border-box;
+    background: rgba(16,21,27,0.94);
+    border-top: 1px solid rgba(255,255,255,0.12);
+    backdrop-filter: blur(6px);
+    color: #e8eef6; font: 15px/1.6 system-ui, "Microsoft YaHei", sans-serif;
+  }
+  #route .lead2 { margin: 0 0 10px; font-size: 14px; color: #9fb0c2; text-align: center; }
+  #route-row {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    max-width: 420px; margin: 0 auto;
+  }
+  #route-close {
+    display: block; margin: 12px auto 0; padding: 9px 20px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.22); background: transparent; color: #cfd8e3;
+    font: 13px/1 system-ui, "Microsoft YaHei", sans-serif; cursor: pointer;
+  }
+  #route-close:hover { background: rgba(255,255,255,0.08); }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
-<div id="hint">点击地面走过去 · 点猫它会开心 · 走进光环触发互动 · 1~5 切姿态 · 0 自动 · D 调试</div>
+<div id="hint">点击地面走过去 · 点猫它会开心 · 走进光环触发互动 · 走到车站牌子边可以换城 · 1~5 切姿态 · 0 自动 · D 调试</div>
 <button id="readopt" hidden type="button">重新领养</button>
 
 <form id="adopt" hidden>
@@ -86,6 +107,12 @@
     <p id="store-note" hidden></p>
   </div>
 </form>
+
+<div id="route" hidden aria-label="去哪儿">
+  <p class="lead2">去哪儿？</p>
+  <div id="route-row"></div>
+  <button id="route-close" type="button">先不走</button>
+</div>
 
 <script type="module" src="src/main.js"></script>
 </body>

@@ -10,6 +10,7 @@
 // 两处必须同一个数，分开放迟早对不上。
 
 import { groundOf, PERCH_HIT } from '../scene/scenes.js';
+import { FADE_MS } from './scene-switch.js';
 
 export const HEART_MS = 900;
 export const PRINT_MS = 8000;
@@ -301,10 +302,102 @@ export function drawFade(g) {
   if (!g.fade) return;
   const { ctx, W, H, fade } = g;
   const a = 1 - Math.min(1, fade.t / fade.dur);
+  // 换场景封顶 0.85（那张图本来就该亮着）；从过场回来时上一帧是纯黑，得从 1 起
+  const cap = fade.from ?? 0.85;
   ctx.save();
-  ctx.globalAlpha = a * 0.85;
+  ctx.globalAlpha = a * cap;
   ctx.fillStyle = '#1a1410';
   ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+/** 四种交通各一个颜色。只影响画什么颜色，不接任何行为分支 */
+const STATION_COLORS = {
+  bus: '#e8a33d', cable: '#6fb1e0', ferry: '#5fc7a8', metro: '#b07be0',
+};
+
+/**
+ * 站点：地上一圈影子 + 一根立杆 + 一块圆牌 + 名称。
+ * 只画「当前这张图上的站」——站点是这张图上的一个地方，不是全局挂件。
+ */
+export function drawStation(g) {
+  const st = g.station;
+  if (!st) return;
+  const { ctx } = g;
+  const color = STATION_COLORS[st.kind] ?? '#e8a33d';
+  const cx = st.x;
+  const cy = st.y - 56;
+
+  ctx.save();
+  // 地上的影子：让它看着是站在这条街上的，而不是贴在图上的
+  ctx.globalAlpha = 0.26;
+  ctx.fillStyle = '#1a1410';
+  ctx.beginPath();
+  ctx.ellipse(st.x, st.y, 24, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // 立杆
+  ctx.strokeStyle = '#20262e';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(st.x, st.y);
+  ctx.lineTo(st.x, cy + 20);
+  ctx.stroke();
+
+  // 圆牌
+  ctx.fillStyle = '#1b222b';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // 牌里的三角箭头：告诉玩家「这里有车」，具体是哪一种看颜色与名称
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(cx - 7, cy - 9);
+  ctx.lineTo(cx + 10, cy);
+  ctx.lineTo(cx - 7, cy + 9);
+  ctx.closePath();
+  ctx.fill();
+
+  // 名称浮在牌子上方，垫一块深色底：街景是照片，白字直接压上去读不出来
+  ctx.font = '600 30px system-ui, "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(st.label).width;
+  ctx.fillStyle = 'rgba(16,21,27,0.82)';
+  ctx.fillRect(cx - tw / 2 - 12, cy - 34 - 20, tw + 24, 40);
+  ctx.fillStyle = '#f4f8fc';
+  ctx.fillText(st.label, cx, cy - 34);
+  ctx.restore();
+}
+
+/**
+ * 过场：淡出到黑、黑屏那行字。
+ * 不复用 drawFade —— 那是淡入专用，alpha 封顶 0.85，压不出黑屏。
+ */
+export function drawTravel(g) {
+  const tr = g.travel;
+  if (!tr) return;
+  const { ctx, W, H } = g;
+
+  const a = tr.phase === 'out' ? Math.min(1, tr.t / (FADE_MS / 1000)) : 1;
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.fillStyle = '#0b0f13';
+  ctx.fillRect(0, 0, W, H);
+
+  if (tr.phase === 'hold') {
+    ctx.globalAlpha = Math.min(1, tr.t / 0.25);
+    ctx.fillStyle = '#e8eef6';
+    ctx.font = '600 34px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`往${tr.dest.name}去…`, W / 2, H * 0.46);
+  }
   ctx.restore();
 }
 

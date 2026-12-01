@@ -102,6 +102,20 @@
 
 运行：`node --test test/integration/city.test.mjs`
 
-## 七、本表不覆盖的部分
+## 七、交通工具（片区之间移动）
+
+| 用例编号 | 评估对象 | 业务可观察结果 | 服务需求 | 用例档 |
+|---|---|---|---|---|
+| TRANSIT 1 | 四座城的 station 数据与 assertStations | 每座城的站点都在进城第一张图上、落在地面带里、而且猫走得到；站点画到别的图上、或落在猫站不上去的地方，加载时就抛错并点名哪座城 | 需求「四」第 6 条（坐交通工具在片区之间移动） | test/integration/city.test.mjs |
+| TRANSIT 2 | pointerDown 的站点分支与 destinationsOf | 点站点标记，猫走过去才开线路图；线路图列的是另外三座城，不含自己 | 需求「四」第 6 条 | test/integration/city.test.mjs |
+| TRANSIT 2b | 到站判据（travelTarget 而非半径） | 点的是地面、猫恰好停在站点旁边，线路图不会自己弹开——玩家只点了一下地面 | 需求「四」第 6 条 | test/integration/city.test.mjs |
+| TRANSIT 3 | startTravel、stepTravel、arriveAt 与落档 | 选环线：过场结束后停在街角、人落在出生点、彩蛋句换成环线那句，城 id 写进存档 | 需求「四」第 6 条 | test/integration/city.test.mjs |
+| TRANSIT 4 | 过场期间 pointerDown 的拦截 | 过场里连点三下，目的地不变、也只换一次城——猫不会在黑屏里走两步 | 需求「四」第 6 条 | test/integration/city.test.mjs |
+| TRANSIT 5 | arriveAt 的世界重建（兴趣点、落脚点、麻雀、小物件） | 井巷去环线再回来：到访次数与已捡的东西逐项不变，回城后按存档播种而不是从零重算 | 需求「四」第 6 条 | test/integration/city.test.mjs |
+| TRANSIT 6 | startTravel 的加载器前提 | 没有加载器时不起过场：否则挂上 travel 却永远等不到场景表，画面停在黑屏、点哪儿都没反应 | 需求「四」第 6 条 | test/integration/city.test.mjs |
+
+运行：`node --test test/integration/city.test.mjs`
+
+## 八、本表不覆盖的部分
 
 美术表现类验收——脚底是否踩在同一条线上、猫在高处站上去大小是否合适、可行走边界与画面里的地面是否吻合——靠人眼比对渲染结果，判定方法写在设计档的「七、验收标准」里，不进自动化用例。

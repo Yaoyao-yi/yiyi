@@ -11,6 +11,15 @@ export const tikan = {
   id: 'tikan',
   name: '梯坎',
   egg: '这坡我爬上来了。',
+  // 站点：坡底索道站
+  station: {
+    sceneId: 'stairs',
+    x: 0.25,
+    y: 0.75,
+    label: '坡底索道站',
+    kind: 'cable',
+    arrive: '索道一停，坡就在脚下了。',
+  },
   scenes: [
     {
       id: 'stairs',

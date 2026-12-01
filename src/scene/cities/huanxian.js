@@ -10,6 +10,15 @@ export const huanxian = {
   id: 'huanxian',
   name: '环线',
   egg: '这条街我逛完了。',
+  // 站点：地铁口
+  station: {
+    sceneId: 'corner',
+    x: 0.25,
+    y: 0.75,
+    label: '地铁口',
+    kind: 'metro',
+    arrive: '地铁一开门，风先冲出来。',
+  },
   scenes: [
     {
       id: 'corner',

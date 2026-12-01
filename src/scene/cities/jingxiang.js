@@ -24,6 +24,15 @@ export const jingxiang = {
   id: 'jingxiang',
   name: '井巷',
   egg: '这条巷子让我走遍了。',
+  // 站点：巷口公交站。坐标是实测算过的（猫要走得到），别随手改
+  station: {
+    sceneId: 'mouth',
+    x: 0.25,
+    y: 0.75,
+    label: '巷口公交站',
+    kind: 'bus',
+    arrive: '到巷口了，还是这股味儿。',
+  },
   scenes: [
     {
       id: 'mouth',
