@@ -11,7 +11,7 @@
 ## 二、目录结构
 
 ```text
-package.json                  脚本入口：npm run dev / npm run sprites / npm run scene；devDependency: sharp
+package.json                  脚本入口：npm run dev / npm run sprites / npm run scene / npm run pack / npm run deploy / npm run deploy:push；devDependency: sharp
 start.bat                     双击启动：起本地服务器并开浏览器（纯 ASCII + CRLF，cmd 才不会把中文所在的字节读错位）
 index.html                    入口页
 src/main.js                   启动：建画布、加载素材、把浏览器事件翻译成逻辑坐标
@@ -44,6 +44,7 @@ tools/build-sprites.mjs       宠物素材处理：去背、裁切、量锚点�
 tools/build-scene.mjs         城市背景处理：裁水印、裁成 9:16、缩放到 1080x1920
 tools/serve.mjs               本地静态服务器
 tools/pack-dist.mjs           发布包组装：按注册表拷运行期依赖进 dist/，拷完跑三道闸
+tools/publish.mjs             发布：把 dist/ 发成本仓的 gh-pages 分支（加 --push 才推远端），不动工作树
 test/RTM.md                   测试需求对照表
 test/integration/             集成用例
 docs/                         需求档与设计档
@@ -723,12 +724,22 @@ node tools\serve.mjs
 
 产物是一堆纯静态档，任何能发静态档的地方都行，不改一行代码——所有资源路径都是相对的，放在子路径下也成立。
 
-- **GitHub Pages**：建一个公开仓，把 `dist/` 里的东西推到根，仓库 Settings → Pages → Source 选「Deploy from a branch」、填上分支与目录，等一两分钟，地址是 `https://<用户名>.github.io/<仓库名>/`。免费、不用备案；国内访问速度看运营商。
+**输出目录不要指到 `docs/`**：`pack` 是先清空再建，指过去等于每次打包删掉整棵文档树；Pages 的 `/docs` 也没有子目录选项，`batches`、`design`、`requirements` 会跟着一起公开。
+
+**GitHub Pages（推荐）**：四步，顺序不能换——
+
+1. 在 GitHub 建一个空仓（不勾 README），本仓配好远端：`git remote add origin <地址>`，把 `master` 推上去。
+2. `npm run deploy:push`：打包 + 三道闸，然后发布——本地 `gh-pages` 加上远端的 `gh-pages`。没配 `origin` 时脚本会拒绝，并把第 1 步那条命令原样打印出来。别写成 `npm run deploy --push`：npm 会把 `--push` 当自己的配置项吃掉（它自己会警告 `npm warn Unknown cli config "--push"`），脚本收到空参数，只发本地、还退出码 0。
+3. 仓库 Settings → Pages → Source 选「Deploy from a branch」、分支 `gh-pages`、目录 `/ (root)`。
+4. 等一两分钟，地址是 `https://<用户名>.github.io/<仓库名>/`。免费、不用备案；国内访问速度看运营商。
+
+**脚本默认只动本地**：它建一个临时仓、把 `dist/` 提交成孤儿提交、再推进本仓的 `gh-pages`——工作树与当前分支一根手指都不碰。不加 `--push` 就只落在本地分支上，GitHub 那边看不到——第 3 步会找不到可选的 `gh-pages`。
+
 - **Cloudflare Pages**：连仓或直接上传目录，项目站与自定义域名都行。
 - **任何静态服务器或对象存储**：把目录原样放上去。国内的对象存储（OSS／COS 这类）通过默认域名访问 HTML 会被强制下载，要在浏览器里直接玩得绑自定义域名；国内节点绑域名需要备案。
 
-**已知未验证**：国内网络访问 GitHub Pages 的实际速度，以及 iOS Safari 上 `<a download>` 存图的落点（落到「文件」还是相册）。这两件只能真机验。
+**已知未验证**：本仓还没配 `origin`，所以「推到远端」与「Pages 真把站点服务起来」这两步一次也没跑过；国内网络访问 GitHub Pages 的实际速度；iOS Safari 上 `<a download>` 存图的落点（落到「文件」还是相册）。第一件等配了远端再验，后两件只能真机验。
 
 ### 13.6 刻意不做
 
-不做 PWA 与 service worker（离线与图标是另一套设计）、不做 CI 自动部署（仓里没有远端，凭据在用户手上）、不做压缩与混淆（体积不是瓶颈，源码可读对线上排障有用）、不管自定义域名与备案（那是运营决定，不是代码决定）。
+不做 PWA 与 service worker（离线与图标是另一套设计）、不做 CI 自动部署（发布是本地一条命令，凭据在用户手上）、不做压缩与混淆（体积不是瓶颈，源码可读对线上排障有用）、不管自定义域名与备案（那是运营决定，不是代码决定）。
