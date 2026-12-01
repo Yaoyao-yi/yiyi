@@ -1,0 +1,264 @@
+// 世界绘制：光环、气泡、爱心、爪印、调试叠层。
+//
+// 抽出来是因为 game.js 已经顶到 500 行上限，而这里的东西全是「怎么画」，
+// 与「什么时候画什么」是两件事：改视觉不该动到走动与判定。
+//
+// 每个函数都吃一个 game 实例（鸭子类型），因为它要读的位置、时间、状态
+// 本来就散在实例上；再拆一层参数表只会把「谁拥有状态」搞糊。
+//
+// HEART_MS / EGG_MS 放在这里，是因为它们同时是「更新时的时长」和「淡出的时长」：
+// 两处必须同一个数，分开放迟早对不上。
+
+import { depthScale, walkPolygon } from '../scene/street.js';
+
+export const HEART_MS = 900;
+export const PRINT_MS = 8000;
+export const EGG_MS = 4000;
+
+/** 地面光环 + 浮标：告诉玩家这里有个点可以走 */
+export function drawSpots(g) {
+  const { ctx } = g;
+  for (const spot of g.spots) {
+    const d = depthScale(spot.y);
+    const rx = spot.radius * d;
+    const ry = rx * 0.34;
+    const ring = () => {
+      ctx.beginPath();
+      ctx.ellipse(spot.x, spot.y, rx, ry, 0, 0, Math.PI * 2);
+    };
+
+    // 先铺一层暖色光晕：浅色石板路上，只有一圈细虚线是看不见的
+    ctx.save();
+    ctx.strokeStyle = spot.visited ? 'rgba(190,140,70,0.10)' : 'rgba(255,160,50,0.22)';
+    ctx.lineWidth = 16 * d;
+    ring();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.strokeStyle = spot.visited ? 'rgba(170,120,60,0.45)' : 'rgba(214,116,32,0.95)';
+    ctx.lineWidth = Math.max(2.5, 4 * d);
+    ctx.setLineDash([12 * d, 10 * d]);
+    ring();
+    ctx.stroke();
+    ctx.restore();
+
+    const bob = Math.sin(g.time / 320 + spot.x) * 5 * d;
+    drawHint(g, spot.x, spot.y - ry - 30 * d + bob, d, spot.visited);
+  }
+}
+
+/** 浮在地面上方的小气泡图标：半透明 UI 风格，不伪装成手绘美术 */
+function drawHint(g, x, y, d, visited) {
+  const { ctx } = g;
+  const w = 42 * d;
+  const h = 30 * d;
+  const tail = 8 * d;
+
+  ctx.save();
+  ctx.globalAlpha = visited ? 0.4 : 0.95;
+  ctx.fillStyle = 'rgba(255,252,246,0.94)';
+  ctx.strokeStyle = 'rgba(96,72,40,0.85)';
+  ctx.lineWidth = Math.max(1.5, 2.5 * d);
+
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y - h / 2, w, h, 8 * d);
+  ctx.moveTo(x - 5 * d, y + h / 2);
+  ctx.lineTo(x, y + h / 2 + tail);
+  ctx.lineTo(x + 5 * d, y + h / 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(120,92,50,0.9)';
+  for (const k of [-1, 0, 1]) {
+    ctx.beginPath();
+    ctx.arc(x + k * 10 * d, y, 3.2 * d, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** 头顶气泡：说一句话，到时消失，最后 0.5 秒淡出 */
+export function drawBubble(g) {
+  const { ctx, pet } = g;
+  if (!g.bubble) return;
+
+  const left = g.bubble.until - g.time;
+  const alpha = left < 500 ? Math.max(0, left / 500) : 1;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = '28px "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif';
+  const lines = wrapText(ctx, g.bubble.text, 600);
+  const lineH = 38;
+  const padX = 24;
+  const padY = 16;
+  const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + padX * 2;
+  const h = lines.length * lineH + padY * 2;
+
+  const { cy, ry } = g.bodyBox();
+  const x = Math.min(g.W - w / 2 - 16, Math.max(w / 2 + 16, pet.x));
+  const y = Math.max(16, cy - ry - 22 - h);
+
+  ctx.fillStyle = 'rgba(255,252,246,0.96)';
+  ctx.strokeStyle = 'rgba(96,72,40,0.9)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y, w, h, 14);
+  ctx.moveTo(x - 9, y + h);
+  ctx.lineTo(x, y + h + 14);
+  ctx.lineTo(x + 9, y + h);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#4a3a26';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  lines.forEach((line, i) => ctx.fillText(line, x, y + padY + lineH * (i + 0.5)));
+  ctx.restore();
+}
+
+/** 头顶飘起的爱心：心情好、又站着不动时才出现 */
+export function drawHearts(g) {
+  if (!g.ctx) return;
+  // 集齐八件那一下改画一阵心，比平常那一颗密
+  if (g.time < g._eggUntil) {
+    drawEggHearts(g);
+    return;
+  }
+  if (!g.heartUntil || g.time > g.heartUntil) return;
+
+  const { ctx, pet } = g;
+  const left = g.heartUntil - g.time;
+  const t = 1 - left / HEART_MS; // 0 → 1，往上飘的过程
+  const alpha = Math.min(1, left / 300);
+  const { cy, ry } = g.bodyBox();
+  const d = depthScale(pet.y);
+  const x = pet.x;
+  const y = cy - ry - 10 * d - t * 54 * d;
+  const s = (16 + 8 * d) * (0.7 + 0.3 * t);
+
+  ctx.save();
+  ctx.globalAlpha = alpha * 0.9;
+  ctx.fillStyle = '#ff6f91';
+  ctx.beginPath();
+  ctx.moveTo(x, y + s * 0.9);
+  ctx.bezierCurveTo(x + s * 1.1, y + s * 0.1, x + s * 0.6, y - s * 0.9, x, y - s * 0.3);
+  ctx.bezierCurveTo(x - s * 0.6, y - s * 0.9, x - s * 1.1, y + s * 0.1, x, y + s * 0.9);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** 集齐八件那一下：五颗心错开相位同时升起 */
+function drawEggHearts(g) {
+  const { ctx, pet } = g;
+  const left = g._eggUntil - g.time;
+  const t = 1 - left / EGG_MS;
+  const { cy, ry } = g.bodyBox();
+  const d = depthScale(pet.y);
+
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, left / 700) * 0.92;
+  ctx.fillStyle = '#ff6f91';
+  for (let i = 0; i < 5; i += 1) {
+    const ph = (t + i * 0.17) % 1;
+    const x = pet.x + Math.sin((i + 1) * 2.1 + t * 6) * 70 * d;
+    const y = cy - ry - 8 * d - ph * 130 * d;
+    const s = (14 + 8 * d) * (1 - ph * 0.35);
+    ctx.beginPath();
+    ctx.moveTo(x, y + s * 0.9);
+    ctx.bezierCurveTo(x + s * 1.1, y + s * 0.1, x + s * 0.6, y - s * 0.9, x, y - s * 0.3);
+    ctx.bezierCurveTo(x - s * 0.6, y - s * 0.9, x - s * 1.1, y + s * 0.1, x, y + s * 0.9);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** 雪地爪印：越接近消失越淡 */
+export function drawPrints(g) {
+  if (!g._prints.length) return;
+  const { ctx } = g;
+  for (const p of g._prints) {
+    const left = PRINT_MS - (g.time - p.born);
+    if (left <= 0) continue;
+    const d = depthScale(p.y);
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, left / PRINT_MS) * 0.55;
+    ctx.fillStyle = '#7f96ad';
+    // 一个掌垫 + 三个脚趾：光两个小圆点认不出是脚印，也小得看不见
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, 11 * d, 8 * d, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (const k of [-1, 0, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(p.x + k * 8 * d, p.y - 10 * d, 3.6 * d, 4.4 * d, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+/** 调试叠层：按 D 打开，看锚点、可行走轮廓、兴趣点半径 */
+export function drawDebug(g) {
+  const { ctx, pet } = g;
+  ctx.save();
+
+  ctx.strokeStyle = '#ff2d55';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(pet.x - 36, pet.y);
+  ctx.lineTo(pet.x + 36, pet.y);
+  ctx.moveTo(pet.x, pet.y - 36);
+  ctx.lineTo(pet.x, pet.y + 36);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255,45,85,0.75)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([14, 10]);
+  ctx.beginPath();
+  walkPolygon().forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 兴趣点半径，看触发范围跟光环对不对得上
+  ctx.strokeStyle = 'rgba(80,180,255,0.85)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 8]);
+  for (const spot of g.spots) {
+    ctx.beginPath();
+    ctx.arc(spot.x, spot.y, spot.radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  const pose = pet.data.poses[g.pose];
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(24, 150, 560, 200);
+  ctx.fillStyle = '#9ef0b8';
+  ctx.font = '26px ui-monospace, Consolas, monospace';
+  ctx.fillText(`pose   ${g.pose}  (${pose.w}x${pose.h})`, 44, 194);
+  ctx.fillText(`anchor ${pose.anchorX}, ${pose.anchorY}  scale ${pose.scale}`, 44, 230);
+  ctx.fillText(`pos    ${pet.x.toFixed(0)}, ${pet.y.toFixed(0)}  idle ${(g.idleMs / 1000).toFixed(1)}s`, 44, 266);
+  ctx.fillText(`mood   ${Math.round(g.mood)}  walked ${Math.round(g.profile.walked)}`, 44, 302);
+  ctx.fillText(`sky    ${g.weather.kind}  picked ${g.profile.picked.length}/${g.pickups.length}`, 44, 338);
+
+  ctx.restore();
+}
+
+/** 按字折行：中文没有空格，逐字量宽度；不依赖任何字体资源 */
+function wrapText(ctx, text, maxWidth) {
+  const lines = [];
+  let cur = '';
+  for (const ch of text) {
+    if (cur && ctx.measureText(cur + ch).width > maxWidth) {
+      lines.push(cur);
+      cur = ch;
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}

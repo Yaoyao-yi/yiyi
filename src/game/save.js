@@ -15,7 +15,7 @@ export const DEFAULT_NAME = '团子';
 export const NAME_MAX = 8;
 
 export function emptyProfile() {
-  return { v: SAVE_VERSION, name: '', adoptedAt: null, visits: {}, mood: 50, walked: 0 };
+  return { v: SAVE_VERSION, name: '', adoptedAt: null, visits: {}, mood: 50, walked: 0, picked: [] };
 }
 
 /** 名字规则：去首尾空白、截到 8 字、留空用默认名。截断而不报错——输入框就在眼前 */
@@ -40,12 +40,17 @@ export function normalizeProfile(raw) {
   if (!isPlainObject(raw.visits)) return null;
   if (typeof raw.mood !== 'number' || !Number.isFinite(raw.mood)) return null;
   if (typeof raw.walked !== 'number' || !Number.isFinite(raw.walked)) return null;
+  // picked 是后加的字段：缺了当「都没捡」，不判坏档。加了字段不该让老玩家丢猫
+  if (raw.picked !== undefined && !Array.isArray(raw.picked)) return null;
 
   const visits = {};
   for (const [id, n] of Object.entries(raw.visits)) {
     if (!Number.isInteger(n) || n < 0) return null;
     visits[id] = n;
   }
+
+  const picked = Array.isArray(raw.picked) ? raw.picked : [];
+  if (picked.some((id) => typeof id !== 'string')) return null;
 
   return {
     v: SAVE_VERSION,
@@ -54,6 +59,7 @@ export function normalizeProfile(raw) {
     visits,
     mood: Math.min(100, Math.max(0, Math.round(raw.mood))),
     walked: Math.max(0, raw.walked),
+    picked: [...new Set(picked)],
   };
 }
 
@@ -111,12 +117,14 @@ export function writeSave(profile, storage = safeStorage()) {
   }
 }
 
+/** 清档。返回 { ok }：没清掉要说得出来，否则玩家点完「重新领养」看到的还是同一个档 */
 export function clearSave(storage = safeStorage()) {
-  if (!storage) return;
+  if (!storage) return { ok: false, reason: 'nostore' };
   try {
     storage.removeItem(SAVE_KEY);
+    return { ok: true };
   } catch {
-    // 清不掉也没关系：下次读到的仍是旧档，不算数据丢失
+    return { ok: false, reason: 'write' };
   }
 }
 

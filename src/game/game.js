@@ -1,4 +1,15 @@
-import { depthScale, clampToWalkArea, walkPolygon, SPOTS, SPOT_REARM } from '../scene/street.js';
+import {
+  depthScale, clampToWalkArea,
+  SPOTS, SPOT_REARM, PICKUPS, SPARROW_PERCHES,
+} from '../scene/street.js';
+import { Weather, drawWeatherBack, drawWeatherFront } from '../scene/weather.js';
+import { createSparrows, updateSparrows, drawSparrows } from './sparrows.js';
+import { createPickups, collectPickups, drawPickups } from './pickups.js';
+import { drawHud } from './hud.js';
+import {
+  HEART_MS, PRINT_MS, EGG_MS,
+  drawSpots, drawBubble, drawHearts, drawPrints, drawDebug,
+} from './render.js';
 import { emptyProfile, DEFAULT_NAME } from './save.js';
 
 const SPEED = 250;        // 逻辑像素/秒
@@ -14,13 +25,15 @@ export const MOOD_PER_STEP = 1200;   // 走这么多逻辑像素长 1 点心情
 export const MOOD_FIRST_SPOT = 8;    // 第一次到某个点
 export const MOOD_REPEAT_SPOT = 2;   // 重复到达同一个点
 export const MOOD_HAPPY_AT = 80;     // 心情到这个值，停下时会冒爱心
-const HEART_MS = 900;
 const HEART_GAP_MS = 4000;
+const PRINT_EVERY = 40;   // 雪天每走这么多像素落一个爪印
+const PRINT_MAX = 40;     // 爪印数量上限：封顶才不会越积越多
+export const EGG_TEXT = '这条街你走遍了。';
 
 // 游戏只做逻辑，DOM 事件由 main.js 翻译成逻辑坐标后调进来。
 // 这样换城市美术、写测试都不用碰浏览器。
 export class Game {
-  constructor({ ctx, W, H, pet, scene = null, profile = null, onSave = null }) {
+  constructor({ ctx, W, H, pet, scene = null, profile = null, onSave = null, rnd = Math.random }) {
     this.ctx = ctx;
     this.W = W;
     this.H = H;
@@ -55,6 +68,16 @@ export class Game {
       return { ...s, armed: true, visits, visited: visits > 0 };
     });
     this.bubble = null;
+
+    // 天气、麻雀、拾取物：都靠同一条时间线和同一份存档，不写回地图数据。
+    // rnd 可注入：天气自动换天要走随机，用例不能靠真随机碰运气。
+    this.weather = new Weather({ now: 0, rnd });
+    this.sparrows = createSparrows(SPARROW_PERCHES);
+    this.pickups = createPickups(PICKUPS, this.profile.picked);
+    this._shelterDone = false;
+    this._prints = [];
+    this._printWalk = 0;
+    this._eggUntil = 0;
 
     // 横向余量按**最宽的姿态**算：sleep 比 base 宽出约四成，只按基准姿态
     // 会在画面左右边角把睡着的猫裁掉一截
@@ -123,6 +146,8 @@ export class Game {
       this.happyUntil = this.time + HAPPY_MS;
       return;
     }
+    // 玩家一点就由玩家说了算：这场雨里不再自动往屋檐跑
+    this._shelterDone = true;
     this.target = clampToWalkArea(x, y, (yy) => this.edgeMargin(yy));
     this.idleMs = 0;
   }
@@ -132,6 +157,7 @@ export class Game {
     if (key >= '1' && key <= '5') this.forcedPose = order[Number(key) - 1];
     else if (key === '0') this.forcedPose = null;
     else if (key === 'd' || key === 'D') this.debug = !this.debug;
+    else if (key === 't' || key === 'T') this.cycleWeather();
   }
 
   start() {
@@ -151,6 +177,10 @@ export class Game {
     this.time += dt * 1000;
     const pet = this.pet;
     let moving = false;
+
+    this._updateWeather(dt);
+    this._updateShelter();
+    this._agePrints();
 
     if (this.target) {
       const dx = this.target.x - pet.x;
@@ -175,6 +205,8 @@ export class Game {
 
     // 先判兴趣点，再定姿态：触发那一帧就该变开心
     this._updateSpots();
+    this._updateSparrows();
+    this._updatePickups();
 
     if (this.forcedPose) {
       this.pose = this.forcedPose;
@@ -207,7 +239,11 @@ export class Game {
 
     ctx.clearRect(0, 0, W, H);
     if (this.scene) this.scene.drawBackdrop(ctx, W, H);
-    this._drawSpots();
+    drawWeatherBack(ctx, W, H, this.weather);
+    drawPrints(this);
+    drawSpots(this);
+    drawPickups(ctx, this.pickups, this.time);
+    drawSparrows(ctx, this.sparrows, this.time);
 
     // 影子：跟着脚底，随纵深变大小，不跟姿态走
     ctx.save();
@@ -219,11 +255,12 @@ export class Game {
     ctx.restore();
 
     pet.draw(ctx, baseScale);
-    this._drawHearts();
-    this._drawBubble();
+    drawWeatherFront(ctx, W, H, this.weather);
+    drawHearts(this);
+    drawBubble(this);
     this._drawHud();
 
-    if (this.debug) this._drawDebug();
+    if (this.debug) drawDebug(this);
   }
 
   /** 走到兴趣点附近就触发一次：开心一下 + 头顶一句话 + 长一点心情 */
@@ -254,6 +291,70 @@ export class Game {
     if (this.bubble && this.time > this.bubble.until) this.bubble = null;
   }
 
+  /** 天气推进：到时自动换天 + 推进粒子。换进雨天时重新允许一次自动避雨 */
+  _updateWeather(dt) {
+    const before = this.weather.kind;
+    this.weather.update(this.time);
+    if (this.weather.kind !== before) this._onWeatherChanged(before);
+    this.weather.step(dt, this.W, this.H);
+  }
+
+  /** 进雨天就重置「这一场雨避过没有」；离开雨天不用管，下次进雨会再置一次 */
+  _onWeatherChanged(before) {
+    if (this.weather.kind === 'rain' && before !== 'rain') this._shelterDone = false;
+  }
+
+  /** T 键：按固定顺序切。与自动换天走同一套「进雨天重置」逻辑 */
+  cycleWeather() {
+    const before = this.weather.kind;
+    const next = this.weather.cycle(this.time);
+    this._onWeatherChanged(before);
+    return next;
+  }
+
+  /**
+   * 下雨时猫自己找屋檐。只在玩家没指挥的时候接管，且一场雨只接管一次：
+   * 接管多了会变成「玩家点哪猫都不去」，看起来像坏了。
+   */
+  _updateShelter() {
+    if (this.weather.kind !== 'rain' || this._shelterDone) return;
+    if (this.target) return;
+    const eave = this.spots.find((s) => s.id === 'eave');
+    if (!eave) return;
+    this._shelterDone = true;
+    this.target = clampToWalkArea(eave.x, eave.y, (y) => this.edgeMargin(y));
+    this.idleMs = 0;
+  }
+
+  _updateSparrows() {
+    updateSparrows(this.sparrows, this.pet, this.time);
+  }
+
+  /** 踩到就叼起来。集齐全部才触发彩蛋，不需额外的存档字段 */
+  _updatePickups() {
+    const got = collectPickups(this.pickups, this.pet);
+    if (!got.length) return;
+    // 往存档里追加，不按物件表重建：表删过一项时，旧档里那个 id 不会凭空消失
+    const merged = new Set(this.profile.picked);
+    for (const item of got) merged.add(item.id);
+    this.profile.picked = [...merged];
+
+    // 集齐按物件的实际状态判，不看存档数组长度（数组里可能有表外的 id）
+    if (this.pickups.every((p) => p.taken)) {
+      this._eggUntil = this.time + EGG_MS;
+      this.bubble = { text: EGG_TEXT, until: this.time + BUBBLE_MS };
+      this.happyUntil = this.time + HAPPY_MS;
+    }
+    this._persist();
+  }
+
+  /** 雪天爪印老化：过了时限就从列表里去掉，数量也有上限 */
+  _agePrints() {
+    if (!this._prints.length) return;
+    this._prints = this._prints.filter((p) => this.time - p.born < PRINT_MS);
+  }
+
+
   /** 走动累计：每够一段距离长一点心情 */
   _countWalk(step) {
     this.profile.walked += step;
@@ -262,6 +363,15 @@ export class Game {
     while (this._walkSinceMood >= MOOD_PER_STEP) {
       this._walkSinceMood -= MOOD_PER_STEP;
       this._addMood(1);
+    }
+
+    // 雪天留爪印。用 while 同理：一步跨得远也要把路上的印子补上
+    if (this.weather.kind !== 'snow') return;
+    this._printWalk += step;
+    while (this._printWalk >= PRINT_EVERY) {
+      this._printWalk -= PRINT_EVERY;
+      this._prints.push({ x: this.pet.x, y: this.pet.y, born: this.time });
+      if (this._prints.length > PRINT_MAX) this._prints.shift();
     }
   }
 
@@ -295,240 +405,19 @@ export class Game {
     if (this.heartUntil && this.time > this.heartUntil) this.heartUntil = 0;
   }
 
-  /** 地面光环 + 浮标：告诉玩家这里有个点可以走 */
-  _drawSpots() {
-    const { ctx } = this;
-    for (const spot of this.spots) {
-      const d = depthScale(spot.y);
-      const rx = spot.radius * d;
-      const ry = rx * 0.34;
-      const ring = () => {
-        ctx.beginPath();
-        ctx.ellipse(spot.x, spot.y, rx, ry, 0, 0, Math.PI * 2);
-      };
 
-      // 先铺一层暖色光晕：浅色石板路上，只有一圈细虚线是看不见的
-      ctx.save();
-      ctx.strokeStyle = spot.visited ? 'rgba(190,140,70,0.10)' : 'rgba(255,160,50,0.22)';
-      ctx.lineWidth = 16 * d;
-      ring();
-      ctx.stroke();
-      ctx.restore();
-
-      ctx.save();
-      ctx.strokeStyle = spot.visited ? 'rgba(170,120,60,0.45)' : 'rgba(214,116,32,0.95)';
-      ctx.lineWidth = Math.max(2.5, 4 * d);
-      ctx.setLineDash([12 * d, 10 * d]);
-      ring();
-      ctx.stroke();
-      ctx.restore();
-
-      const bob = Math.sin(this.time / 320 + spot.x) * 5 * d;
-      this._drawHint(spot.x, spot.y - ry - 30 * d + bob, d, spot.visited);
-    }
-  }
-
-  /** 浮在地面上方的小气泡图标：半透明 UI 风格，不伪装成手绘美术 */
-  _drawHint(x, y, d, visited) {
-    const { ctx } = this;
-    const w = 42 * d;
-    const h = 30 * d;
-    const tail = 8 * d;
-
-    ctx.save();
-    ctx.globalAlpha = visited ? 0.4 : 0.95;
-    ctx.fillStyle = 'rgba(255,252,246,0.94)';
-    ctx.strokeStyle = 'rgba(96,72,40,0.85)';
-    ctx.lineWidth = Math.max(1.5, 2.5 * d);
-
-    ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - h / 2, w, h, 8 * d);
-    ctx.moveTo(x - 5 * d, y + h / 2);
-    ctx.lineTo(x, y + h / 2 + tail);
-    ctx.lineTo(x + 5 * d, y + h / 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(120,92,50,0.9)';
-    for (const k of [-1, 0, 1]) {
-      ctx.beginPath();
-      ctx.arc(x + k * 10 * d, y, 3.2 * d, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  /** 头顶气泡：说一句话，到时消失，最后 0.5 秒淡出 */
-  _drawBubble() {
-    const { ctx, pet } = this;
-    if (!this.bubble) return;
-
-    const left = this.bubble.until - this.time;
-    const alpha = left < 500 ? Math.max(0, left / 500) : 1;
-
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.font = '28px "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif';
-    const lines = wrapText(ctx, this.bubble.text, 600);
-    const lineH = 38;
-    const padX = 24;
-    const padY = 16;
-    const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + padX * 2;
-    const h = lines.length * lineH + padY * 2;
-
-    const { cy, ry } = this.bodyBox();
-    const x = Math.min(this.W - w / 2 - 16, Math.max(w / 2 + 16, pet.x));
-    const y = Math.max(16, cy - ry - 22 - h);
-
-    ctx.fillStyle = 'rgba(255,252,246,0.96)';
-    ctx.strokeStyle = 'rgba(96,72,40,0.9)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(x - w / 2, y, w, h, 14);
-    ctx.moveTo(x - 9, y + h);
-    ctx.lineTo(x, y + h + 14);
-    ctx.lineTo(x + 9, y + h);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#4a3a26';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    lines.forEach((line, i) => ctx.fillText(line, x, y + padY + lineH * (i + 0.5)));
-    ctx.restore();
-  }
-
-  /** 头顶飘起的爱心：心情好、又站着不动时才出现 */
-  _drawHearts() {
-    const { ctx, pet } = this;
-    if (!this.ctx || !this.heartUntil || this.time > this.heartUntil) return;
-
-    const left = this.heartUntil - this.time;
-    const t = 1 - left / HEART_MS;               // 0 → 1，往上飘的过程
-    const alpha = Math.min(1, left / 300);
-    const { cy, ry } = this.bodyBox();
-    const d = depthScale(pet.y);
-    const x = pet.x;
-    const y = cy - ry - 10 * d - t * 54 * d;
-    const s = (16 + 8 * d) * (0.7 + 0.3 * t);
-
-    ctx.save();
-    ctx.globalAlpha = alpha * 0.9;
-    ctx.fillStyle = '#ff6f91';
-    ctx.beginPath();
-    ctx.moveTo(x, y + s * 0.9);
-    ctx.bezierCurveTo(x + s * 1.1, y + s * 0.1, x + s * 0.6, y - s * 0.9, x, y - s * 0.3);
-    ctx.bezierCurveTo(x - s * 0.6, y - s * 0.9, x - s * 1.1, y + s * 0.1, x, y + s * 0.9);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  /** 左上角：名字 + 心情条。存不住进度时多一行说明 */
+  /** 左上角：名字 + 心情条 + 捡到几件。画法在 hud.js */
   _drawHud() {
-    const { ctx } = this;
-    if (!ctx) return;
-
-    const name = this.profile.name || DEFAULT_NAME;
-    const w = 250;
-    const h = this.storeOk ? 86 : 112;
-
-    ctx.save();
-    ctx.fillStyle = 'rgba(24,20,16,0.42)';
-    ctx.beginPath();
-    ctx.roundRect(20, 20, w, h, 16);
-    ctx.fill();
-
-    ctx.fillStyle = '#fff8ec';
-    ctx.font = '30px "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(name, 38, 62);
-
-    const bw = w - 36;
-    const bh = 12;
-    const by = 78;
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.beginPath();
-    ctx.roundRect(38, by, bw, bh, bh / 2);
-    ctx.fill();
-
-    const ratio = clampMood(this.mood) / MOOD_MAX;
-    if (ratio > 0) {
-      ctx.fillStyle = ratio >= MOOD_HAPPY_AT / MOOD_MAX ? '#ff8fa8' : '#ffc861';
-      ctx.beginPath();
-      ctx.roundRect(38, by, Math.max(bh, bw * ratio), bh, bh / 2);
-      ctx.fill();
-    }
-
-    if (!this.storeOk) {
-      ctx.fillStyle = 'rgba(255,214,150,0.92)';
-      ctx.font = '19px "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif';
-      ctx.fillText('这台浏览器存不住进度', 38, 118);
-    }
-    ctx.restore();
+    if (!this.ctx) return;
+    drawHud(this.ctx, {
+      name: this.profile.name || DEFAULT_NAME,
+      mood: this.mood,
+      happyAt: MOOD_HAPPY_AT,
+      storeOk: this.storeOk,
+      picked: this.pickups.filter((p) => p.taken).length,
+      total: this.pickups.length,
+    });
   }
-
-  _drawDebug() {
-    const { ctx, pet } = this;
-    ctx.save();
-
-    ctx.strokeStyle = '#ff2d55';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(pet.x - 36, pet.y);
-    ctx.lineTo(pet.x + 36, pet.y);
-    ctx.moveTo(pet.x, pet.y - 36);
-    ctx.lineTo(pet.x, pet.y + 36);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(255,45,85,0.75)';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([14, 10]);
-    ctx.beginPath();
-    walkPolygon().forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // 兴趣点半径，看触发范围跟光环对不对得上
-    ctx.strokeStyle = 'rgba(80,180,255,0.85)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([8, 8]);
-    for (const spot of this.spots) {
-      ctx.beginPath();
-      ctx.arc(spot.x, spot.y, spot.radius, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-
-    const pose = pet.data.poses[this.pose];
-    ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(24, 150, 560, 160);
-    ctx.fillStyle = '#9ef0b8';
-    ctx.font = '26px ui-monospace, Consolas, monospace';
-    ctx.fillText(`pose   ${this.pose}  (${pose.w}x${pose.h})`, 44, 194);
-    ctx.fillText(`anchor ${pose.anchorX}, ${pose.anchorY}  scale ${pose.scale}`, 44, 230);
-    ctx.fillText(`pos    ${pet.x.toFixed(0)}, ${pet.y.toFixed(0)}  idle ${(this.idleMs / 1000).toFixed(1)}s`, 44, 266);
-    ctx.fillText(`mood   ${Math.round(this.mood)}  walked ${Math.round(this.profile.walked)}`, 44, 302);
-
-    ctx.restore();
-  }
-}
-
-/** 按字折行：中文没有空格，逐字量宽度；不依赖任何字体资源 */
-function wrapText(ctx, text, maxWidth) {
-  const lines = [];
-  let cur = '';
-  for (const ch of text) {
-    if (cur && ctx.measureText(cur + ch).width > maxWidth) {
-      lines.push(cur);
-      cur = ch;
-    } else {
-      cur += ch;
-    }
-  }
-  if (cur) lines.push(cur);
-  return lines;
 }
 
 /** 心情夹到 0–100；拿不到数字时用初始值，不让一个坏值把整条心情条画歪 */

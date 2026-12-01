@@ -49,6 +49,24 @@
 
 运行：`node --test test/integration/save.test.mjs`
 
-## 四、本表不覆盖的部分
+## 四、街上的活物、拾取与天气
+
+| 用例编号 | 评估对象 | 业务可观察结果 | 服务需求 | 用例档 |
+|---|---|---|---|---|
+| PET 3-1 | 按 T 键 | 天气按晴→阴→雨→雪→晴固定顺序切，不走随机 | 需求「四」街上会变的天气 | test/integration/street.test.mjs |
+| PET 3-2 | 放着不管 | 到时间自己变天，且不会抽到当前这一种 | 同上 | test/integration/street.test.mjs |
+| PET 3-3 | 下雨时宠物没在走动 | 自己走到屋檐下避雨，走到就停 | 同上 | test/integration/street.test.mjs |
+| PET 3-4 | 下雨时玩家点地面 | 控制权立刻抢回，不会被自动避雨拽回去 | 需求「四」点地面，宠物走过去 | test/integration/street.test.mjs |
+| PET 3-5 | 雪天走动 | 留下爪印，8 秒内淡出干净 | 需求「四」街上会变的天气 | test/integration/street.test.mjs |
+| PET 3-6 | 猫走近麻雀 | 麻雀飞走；猫走开后落回原处 | 需求「四」街上有活物 | test/integration/street.test.mjs |
+| PET 3-7 | 走过小物件 | 叼起来，存档里记下该件 | 需求「四」可捡的小东西 | test/integration/street.test.mjs |
+| PET 3-8 | 重走已捡过的位置 | 物件不再出现，不重复计数 | 同上 | test/integration/street.test.mjs |
+| PET 3-9 | 捡齐八件 | 弹出「这条街你走遍了」，起一阵心形 | 同上 | test/integration/street.test.mjs |
+| PET 3-10 | 旧存档没有 picked 字段 | 照常读出这只猫，按「都没捡」开始；字段类型不对仍判坏档 | 需求「四」领养一只宠物 | test/integration/street.test.mjs |
+| PET 3-11 | 八件物件与三个麻雀点 | 都在宠物走得到的地方，且开局不惊鸟 | 需求「四」街上有活物 | test/integration/street.test.mjs |
+
+运行：`node --test test/integration/street.test.mjs`
+
+## 五、本表不覆盖的部分
 
 美术表现类验收——脚底是否踩在同一条线上、纵深缩放看上去自不自然、可行走边界与画面里的路缘是否吻合——靠人眼比对渲染结果，判定方法写在设计档的「七、验收标准」里，不进自动化用例。

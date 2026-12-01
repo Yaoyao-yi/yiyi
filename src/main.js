@@ -95,7 +95,12 @@ async function main() {
 
 readoptBtn.addEventListener('click', () => {
   if (!window.confirm('重新领养会让这只猫和它的进度一起消失，确定吗？')) return;
-  clearSave();
+  const res = clearSave();
+  if (!res.ok) {
+    // 没清掉就别装作清掉了：不刷新，直接说明白
+    window.alert('没清掉存档，猫还在。换个非无痕窗口、或腾出浏览器存储空间再试。');
+    return;
+  }
   window.location.reload();
 });
 

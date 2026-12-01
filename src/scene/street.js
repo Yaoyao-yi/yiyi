@@ -122,6 +122,31 @@ export const SPOTS = [
 /** 重新武装的倍数：离开到半径的这么多倍之外才算真的走了，再进来才会再触发 */
 export const SPOT_REARM = 1.25;
 
+/**
+ * 麻雀的栖息点。猫走近就飞走，过几秒落回来。
+ * 同样是量着这张图定的坐标，换城市图时一起改。
+ */
+export const SPARROW_PERCHES = [
+  { id: 'road', x: 700, y: 1350 },
+  { id: 'eave', x: 230, y: 1320 },
+  { id: 'wire', x: 830, y: 1210 },
+];
+
+/**
+ * 散在街上的小物件。猫走到附近就叼起来，集齐全部触发一次彩蛋。
+ * 位置都在可行走区内（PET 3-11 钉住这条）。存档记 id 不记下标。
+ */
+export const PICKUPS = [
+  { id: 'feather', name: '羽毛', x: 420, y: 1180 },
+  { id: 'bottlecap', name: '瓶盖', x: 700, y: 1260 },
+  { id: 'plane', name: '纸飞机', x: 260, y: 1350 },
+  { id: 'pinecone', name: '松果', x: 820, y: 1420 },
+  { id: 'leaf', name: '落叶', x: 220, y: 1520 },
+  { id: 'button', name: '纽扣', x: 900, y: 1580 },
+  { id: 'coin', name: '硬币', x: 760, y: 1680 },
+  { id: 'bell', name: '小铃铛', x: 420, y: 1820 },
+];
+
 const kLeft = (EDGE.left.x - VANISH.x) / (EDGE.left.y - VANISH.y);
 const kRight = (EDGE.right.x - VANISH.x) / (EDGE.right.y - VANISH.y);
 
