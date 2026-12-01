@@ -3,7 +3,6 @@ import { depthScale, clampToWalkArea, walkPolygon } from '../scene/street.js';
 const SPEED = 250;        // 逻辑像素/秒
 const BASE_HEIGHT = 320;  // 基准姿态在最近处的高度（逻辑像素）
 export const ARRIVE_DIST = 6;       // 距目标这么近就算到达
-export const PET_HIT_RADIUS = 140;   // 点中宠物的判定半径（逻辑像素）
 export const BACK_VIEW_SLOPE = 0.7;  // 向上分量超过横向分量的这个倍数才用背视图
 
 // 游戏只做逻辑，DOM 事件由 main.js 翻译成逻辑坐标后调进来。
@@ -27,6 +26,23 @@ export class Game {
     this.happyUntil = 0;
     this.forcedPose = null;
     this.debug = false;
+
+    // 横向余量按**最宽的姿态**算：sleep 比 base 宽出约四成，只按基准姿态
+    // 会在画面左右边角把睡着的猫裁掉一截
+    this._widestHalf = Math.max(
+      ...Object.values(pet.data.poses).map((p) => ((p.w / pet.refPose.h) * p.scale) / 2),
+    );
+  }
+
+  /**
+   * 某个姿态此刻画在屏幕上的尺寸（逻辑像素）。
+   * 脚底对齐绘制，所以身体整个在锚点上方。
+   */
+  drawnBox(poseKey = this.pet.pose, y = this.pet.y) {
+    const pet = this.pet;
+    const pose = pet.data.poses[poseKey] ?? pet.refPose;
+    const s = (BASE_HEIGHT / pet.refPose.h) * depthScale(y) * pose.scale;
+    return { w: pose.w * s, h: pose.h * s };
   }
 
   /**
@@ -34,15 +50,45 @@ export class Game {
    * 身体才不会被画面边缘裁掉（越靠下宠物越大，余量也跟着变大）。
    */
   edgeMargin(y) {
-    const r = this.pet.refPose;
-    return (r.w / r.h) * BASE_HEIGHT * depthScale(y) * 0.5;
+    return this._widestHalf * BASE_HEIGHT * depthScale(y);
+  }
+
+  /**
+   * 宠物此刻画在屏幕上的身体包围盒（中心 + 半轴）。
+   * 脚底锚点不在身体中心：横向偏 (w/2 - anchorX)、纵向偏 (h/2 - anchorY)；
+   * 朝左时精灵整体镜像，横向偏移跟着翻号；上下律动同理。
+   */
+  bodyBox(poseKey = this.pet.pose, y = this.pet.y) {
+    const pet = this.pet;
+    const pose = pet.data.poses[poseKey] ?? pet.refPose;
+    const { w, h } = this.drawnBox(poseKey, y);
+    const s = w / pose.w;
+    const ox = (pose.w / 2 - pose.anchorX) * s;
+    const oy = (pose.h / 2 - pose.anchorY) * s;
+    const mirrored = poseKey !== 'back' && pet.facing < 0;
+    return {
+      cx: pet.x + (mirrored ? -ox : ox),
+      cy: pet.y + pet.bobY + oy,
+      rx: w / 2,
+      ry: h / 2,
+    };
+  }
+
+  /**
+   * 是否点中宠物：以身体中心为心、半个显示尺寸为半轴的椭圆。
+   * 不能用脚底锚点画圆——身体整个在锚点上方，头部会落在圆外，
+   * 点脸就变成「走到指下」，而不是「摸一下变开心」。
+   */
+  hitPet(x, y) {
+    const { cx, cy, rx, ry } = this.bodyBox();
+    const nx = (x - cx) / rx;
+    const ny = (y - cy) / ry;
+    return nx * nx + ny * ny <= 1;
   }
 
   /** 逻辑坐标下的一次点击 */
   pointerDown(x, y) {
-    const dx = x - this.pet.x;
-    const dy = y - this.pet.y;
-    if (dx * dx + dy * dy < PET_HIT_RADIUS * PET_HIT_RADIUS) {
+    if (this.hitPet(x, y)) {
       // 命中只触发开心：把原有目标滑掉，否则猫会保持开心姿态继续滑向旧目标
       this.target = null;
       this.happyUntil = this.time + 1500;

@@ -14,6 +14,9 @@
 | PET 1-8 | 点到路面之外（店铺、人行道） | 宠物停在该高度的路缘线上，不会走进画面两侧 | 同上 | test/integration/walk.test.mjs |
 | PET 1-9 | 纵深缩放 | 越靠画面下方越大，最下沿为 1.0 | 同上 | test/integration/walk.test.mjs |
 | PET 1-10 | 走动中点中宠物 | 停下来变开心，不会继续滑向旧目标 | 同上 | test/integration/walk.test.mjs |
+| PET 1-11 | 画面下半部点宠物头部 | 同样变成开心姿态，不会走向指下 | 同上 | test/integration/walk.test.mjs |
+| PET 1-12 | 最宽姿态与横向余量 | 睡姿的半个身宽不超过余量，贴边时不被画布裁掉 | 同上 | test/integration/walk.test.mjs |
+| PET 1-13 | 点在最宽姿态的身体左缘 | 贴着身体边缘点也算摸到，不会走向指下 | 同上 | test/integration/walk.test.mjs |
 
 运行：`node --test test/integration/walk.test.mjs`
 

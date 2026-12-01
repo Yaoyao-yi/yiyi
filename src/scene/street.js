@@ -9,13 +9,16 @@
 // 那一侧改贴画面边缘，所以这个区域的上半段是梯形、下半段是矩形。
 // 换城市图时改 VANISH / EDGE / WALK_AREA 三组数即可，其余代码不动。
 
+/** 画布尺寸（逻辑像素）。几何与入口共用这一份，别处不要再写死 1080/1920 */
+export const SCENE = { w: 1080, h: 1920 };
+
 /** 画面纵向消失点（所有纵深线在这里交汇） */
 export const VANISH = { x: 540, y: 715 };
 
 /** 左右路缘线：与画面左右边缘相交的位置 */
 export const EDGE = {
   left: { x: 0, y: 1560 },
-  right: { x: 1080, y: 1620 },
+  right: { x: SCENE.w, y: 1620 },
 };
 
 /** 可行走纵向范围。上界取路面还够宽的地方，下界留出画面底边 */
@@ -31,7 +34,7 @@ export function leftAt(y) {
 
 /** 该高度上可行走区的右边界 */
 export function rightAt(y) {
-  return Math.min(1080, VANISH.x + kRight * (y - VANISH.y));
+  return Math.min(SCENE.w, VANISH.x + kRight * (y - VANISH.y));
 }
 
 /**

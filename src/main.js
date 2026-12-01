@@ -1,9 +1,8 @@
 import { loadPet } from './game/pet.js';
 import { Game } from './game/game.js';
-import { loadStreetScene } from './scene/street.js';
+import { loadStreetScene, SCENE } from './scene/street.js';
 
-const W = 1080;
-const H = 1920;
+const { w: W, h: H } = SCENE;
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');

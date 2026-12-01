@@ -20,17 +20,36 @@ const MIME = {
 
 http
   .createServer((req, res) => {
-    const urlPath = decodeURIComponent(req.url.split('?')[0]);
-    const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
-    const file = path.resolve(ROOT, rel);
+    let urlPath;
+    try {
+      urlPath = decodeURIComponent(req.url.split('?')[0]);
+    } catch {
+      // 畸形百分号转义：回 400，别让一个坏请求把整个预览服务器带下去
+      res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('bad request');
+      return;
+    }
 
-    if (!file.startsWith(ROOT)) {
+    const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+
+    // 不服务任何点开头的段：.git / .npmrc / .thincoder 这类不该从浏览器拿到
+    if (rel.split(/[\\/]+/).some((seg) => seg.startsWith('.'))) {
       res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
       res.end('forbidden');
       return;
     }
 
-    fs.readFile(file, (err, buf) => {
+    const file = path.resolve(ROOT, rel);
+
+    // 用 path.relative 判越界：字符串前缀会让同前缀的兄弟目录（如 `第二个项目2`）蒙混过关
+    const fromRoot = path.relative(ROOT, file);
+    if (fromRoot.startsWith('..') || path.isAbsolute(fromRoot)) {
+      res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('forbidden');
+      return;
+    }
+
+    const onFile = (err, buf) => {
       if (err) {
         res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
         res.end('not found: ' + rel);
@@ -41,6 +60,15 @@ http
         'cache-control': 'no-store',
       });
       res.end(buf);
-    });
+    };
+
+    // fs.readFile 遇到非法路径（如含 NUL）是同步抛错，接住它：
+    // 一个坏请求只该毁掉这一个响应，不该把整个预览服务器带下去
+    try {
+      fs.readFile(file, onFile);
+    } catch {
+      res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('bad request');
+    }
   })
-  .listen(PORT, () => console.log(`serving ${ROOT}\nhttp://127.0.0.1:${PORT}`));
+  .listen(PORT, '127.0.0.1', () => console.log(`serving ${ROOT}\nhttp://127.0.0.1:${PORT}`));

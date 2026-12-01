@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Game, ARRIVE_DIST } from '../../src/game/game.js';
-import { WALK_AREA, leftAt, rightAt, depthScale } from '../../src/scene/street.js';
+import { WALK_AREA, leftAt, rightAt, depthScale, SCENE } from '../../src/scene/street.js';
 
 const petData = JSON.parse(
   fs.readFileSync(new URL('../../assets/pets/cat/pet.json', import.meta.url), 'utf8'),
@@ -21,7 +21,7 @@ function newGame({ x = 540, y = 1180 } = {}) {
       return this.data.poses[this.data.reference || 'base'];
     },
   };
-  return new Game({ ctx: null, W: 1080, H: 1920, pet });
+  return new Game({ ctx: null, W: SCENE.w, H: SCENE.h, pet });
 }
 
 function run(game, seconds) {
@@ -126,8 +126,41 @@ test('PET 1-10 走动中点中宠物，停下来变开心', () => {
   g.pointerDown(540, 1700);
   run(g, 0.2);
   assert.notEqual(g.target, null, '前置：应当正在向下走');
-  g.pointerDown(g.pet.x, g.pet.y - 60);   // 命中判定半径内
+  g.pointerDown(g.pet.x, g.pet.y - 60);   // 脚边，椭圆判定内
   assert.equal(g.target, null, '命中后不应继续滑向旧目标');
   run(g, 0.1);
   assert.equal(g.pose, 'happy');
+});
+
+test('PET 1-11 画面下半部点宠物头部，同样命中（不再按脚底锚点判定）', () => {
+  const g = newGame({ x: 540, y: 1700 });
+  g.pointerDown(540, 1750);   // 先给一个目标，验证命中会把它滑掉
+  run(g, 0.1);
+  assert.notEqual(g.target, null, '前置：应当正在走');
+  const headY = g.pet.y - g.drawnBox().h * 0.9;   // 头顶附近，旧的 140 圆圈不到
+  g.pointerDown(g.pet.x, headY);
+  assert.equal(g.target, null, '点头部应命中，不该继续走向旧目标');
+  run(g, 0.1);
+  assert.equal(g.pose, 'happy');
+});
+
+test('PET 1-12 最宽姿态的半个身宽不超出横向余量', () => {
+  const g = newGame({ x: 540, y: WALK_AREA.y1 });
+  const halfSleep = g.drawnBox('sleep', WALK_AREA.y1).w / 2;
+  const margin = g.edgeMargin(WALK_AREA.y1);
+  assert.ok(halfSleep <= margin + 1e-9, `sleep 半宽 ${halfSleep.toFixed(1)} > 余量 ${margin.toFixed(1)}`);
+});
+
+test('PET 1-13 最宽姿态贴着身体左缘点击仍算命中（圆心取身体中心，不是脚底锚点）', () => {
+  const g = newGame({ x: 540, y: WALK_AREA.y1 });
+  const pose = petData.poses.sleep;
+  const s = g.drawnBox('sleep', WALK_AREA.y1).w / pose.w;
+  // 精灵以脚底锚点对齐绘制，向左伸出 anchorX*s —— 这就是身体左缘
+  const leftEdge = 540 - pose.anchorX * s;
+  const bodyCenterY = WALK_AREA.y1 + (pose.h / 2 - pose.anchorY) * s;
+  g.pet.pose = 'sleep';
+  g.pet.facing = 1;
+  g.pet.bobY = 0;
+  assert.ok(g.hitPet(leftEdge + 10, bodyCenterY), `身体左缘 ${leftEdge.toFixed(1)} 处应命中`);
+  assert.ok(!g.hitPet(leftEdge - 20, bodyCenterY), '身体之外不应命中');
 });
