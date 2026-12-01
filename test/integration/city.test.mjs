@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import {
   CITIES, DEFAULT_CITY, cityOf, assertUniqueSceneIds,
 } from '../../src/scene/cities/index.js';
@@ -70,4 +71,25 @@ test('CITY 1-2 老存档没有 city 不判坏档、落在井巷；带 city 原�
   // 类型不对仍算坏档：与 picked 同一套规矩，宽容的是「缺」，不是「写错」
   assert.equal(normalizeProfile({ ...oldSave, city: 5 }), null);
   assert.equal(emptyProfile().city, null);
+});
+
+test('CITY 1-3 每座城都有名字，名字不重，第一个场景的图在盘：选城卡片照这个渲染', () => {
+  // 选城卡片上一座城一张缩略图，图取的就是该城第一个场景；名字用来分辨哪座是哪座。
+  // 任何一项缺了，玩家看到的是一张破图或两个一样的名字，点下去就进了错城
+  assert.ok(CITIES.length >= 4, '需求是三四座城');
+
+  const seen = new Set();
+  for (const city of CITIES) {
+    assert.equal(typeof city.id, 'string');
+    assert.ok(city.name && city.name.trim(), `${city.id} 没有名字，卡片上分辨不出`);
+    assert.ok(!seen.has(city.name), `城名「${city.name}」重了，卡片上分不清`);
+    seen.add(city.name);
+
+    const first = city.scenes[0];
+    assert.ok(first && first.name, `${city.id} 第一个场景没有名字`);
+    assert.ok(
+      existsSync(new URL(`../../${first.image}`, import.meta.url)),
+      `${city.id} 的缩略图 ${first.image} 不在盘，卡片上会是一张破图`,
+    );
+  }
 });

@@ -30,12 +30,29 @@
   }
   #adopt .card {
     width: min(86vw, 360px); padding: 22px 22px 20px; box-sizing: border-box;
+    max-height: 92vh; overflow-y: auto;
     border-radius: 20px; text-align: center;
     background: #1b222b; border: 1px solid rgba(255,255,255,0.10);
     box-shadow: 0 18px 40px rgba(0,0,0,0.45);
     color: #e8eef6; font: 15px/1.6 system-ui, "Microsoft YaHei", sans-serif;
   }
-  #adopt img { width: 128px; height: auto; display: block; margin: 0 auto 4px; }
+  #adopt .cat { width: 128px; height: auto; display: block; margin: 0 auto 4px; }
+  #adopt .label { margin: 14px 0 8px; font-size: 13px; color: #9fb0c2; }
+  #city-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .city {
+    position: relative; padding: 0; overflow: hidden; cursor: pointer;
+    border: 2px solid rgba(255,255,255,0.12); border-radius: 10px;
+    background: #0e1319; aspect-ratio: 3 / 4;
+  }
+  .city img { width: 100%; height: 100%; object-fit: cover; opacity: 0.7; display: block; }
+  .city span {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 0 4px;
+    background: linear-gradient(transparent, rgba(0,0,0,0.82));
+    color: #e8eef6; font: 11px/1.2 system-ui, "Microsoft YaHei", sans-serif;
+  }
+  .city[aria-checked="true"] { border-color: #e8a33d; }
+  .city[aria-checked="true"] img { opacity: 1; }
+  .city:focus-visible { outline: 2px solid #5b9cf5; outline-offset: 2px; }
   #adopt .lead { margin: 0 0 16px; font-size: 17px; color: #f3e9d8; }
   #pet-name {
     width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 12px;
@@ -60,8 +77,10 @@
 
 <form id="adopt" hidden>
   <div class="card">
-    <img src="assets/pets/cat/base.png" alt="一只橘白相间的猫">
+    <img class="cat" src="assets/pets/cat/base.png" alt="一只橘白相间的猫">
     <p class="lead">有只猫在街上等你</p>
+    <p class="label">从哪座城开始</p>
+    <div id="city-row" role="radiogroup" aria-label="从哪座城开始"></div>
     <input id="pet-name" maxlength="8" placeholder="给它起个名字" autocomplete="off" spellcheck="false">
     <button id="adopt-go" type="submit">带它回家</button>
     <p id="store-note" hidden></p>

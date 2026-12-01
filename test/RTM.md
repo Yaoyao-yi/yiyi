@@ -94,6 +94,7 @@
 |---|---|---|---|---|
 | CITY 1-1 | cities/index.js 的 assertUniqueSceneIds 与注册表 | 数据里两个场景重名时，加载抛错、消息点名两处；改回不重名则正常进井巷巷口 | 需求「三」第 4 条（做三四座城，场景 id 不许撞） | test/integration/city.test.mjs |
 | CITY 1-2 | normalizeProfile 与 cityOf | 用上一版存档打开，不判坏档、落在井巷、猫在原位；存档已带 city 时原样读回；city 写成不存在的值时落默认城，不抛 | 需求「四」第 1 条（领养一只宠物） | test/integration/city.test.mjs |
+| CITY 1-3 | CITIES 注册表与每座城的第一张场景图 | 每座城都有名字、名字不重、第一个场景的图在盘——选城卡片靠这三样渲染缩略图 | 需求「三」第 4 条（做三四座城，城市名自造） | test/integration/city.test.mjs |
 
 运行：`node --test test/integration/city.test.mjs`
 

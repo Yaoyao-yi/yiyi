@@ -12,6 +12,8 @@ const adoptCard = document.getElementById('adopt');
 const nameInput = document.getElementById('pet-name');
 const storeNote = document.getElementById('store-note');
 const readoptBtn = document.getElementById('readopt');
+const cityRow = document.getElementById('city-row');
+const goBtn = document.getElementById('adopt-go');
 
 function fit() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -45,6 +47,38 @@ const loaded = readSave();
 let profile = loaded.profile;
 let game = null;
 
+// 三张场景图一次全加载：换场景时不能再等网络，否则会卡一下
+async function loadCityScenes(city) {
+  const scenes = [];
+  for (const s of city.scenes) scenes.push({ ...s, imageEl: await loadSceneImage(s.image) });
+  return scenes;
+}
+
+// 选城：每座城一张缩略图，用的是它第一个场景的图——城长什么样，第一张图就是什么样
+function renderCityPicker(picked, onChange) {
+  cityRow.textContent = '';
+  for (const city of CITIES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'city';
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(city.id === picked.id));
+
+    const img = document.createElement('img');
+    img.src = city.scenes[0].image;
+    img.alt = '';
+    const label = document.createElement('span');
+    label.textContent = city.name;
+
+    btn.append(img, label);
+    btn.addEventListener('click', () => {
+      for (const el of cityRow.children) el.setAttribute('aria-checked', String(el === btn));
+      onChange(city);
+    });
+    cityRow.append(btn);
+  }
+}
+
 function startGame({ pet, scenes }) {
   game = new Game({
     ctx, W, H, pet, scenes, profile,
@@ -66,15 +100,11 @@ async function main() {
   // 这句在 try 里跑，数据写错时玩家停在那块失败面板上，而不是黑着屏继续玩
   assertUniqueSceneIds(CITIES);
 
-  const city = cityOf(profile.city);
   const pet = await loadPet('assets/pets/cat/pet.json', 'assets/pets/cat/');
-  // 三张场景图一次全加载：换场景时不能再等网络，否则会卡一下
-  const scenes = [];
-  for (const s of city.scenes) scenes.push({ ...s, imageEl: await loadSceneImage(s.image) });
-  const assets = { pet, scenes };
 
+  // 有猫：直接进存档里记着的那座城，领养卡都不用点亮
   if (isAdopted(profile)) {
-    startGame(assets);
+    startGame({ pet, scenes: await loadCityScenes(cityOf(profile.city)) });
     return;
   }
 
@@ -84,20 +114,31 @@ async function main() {
     noteStorage('这台浏览器不允许保存进度，关掉页面这只猫就没了。');
   }
 
+  let picked = cityOf(profile.city);
+  renderCityPicker(picked, (city) => { picked = city; });
+
   adoptCard.hidden = false;
   nameInput.focus();
 
-  adoptCard.addEventListener('submit', (ev) => {
+  adoptCard.addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    profile = {
-      ...profile,
-      name: normalizeName(nameInput.value),
-      adoptedAt: new Date().toISOString(),
-      city: city.id,
-    };
-    const res = writeSave(profile);
-    if (!res.ok) noteStorage('这台浏览器存不住进度，关掉页面就没了。');
-    startGame(assets);
+    // 场景图是异步加载的：按钮先关掉，免得连点两下起两个 Game
+    goBtn.disabled = true;
+    goBtn.textContent = '正在进城…';
+    try {
+      const scenes = await loadCityScenes(picked);
+      profile = {
+        ...profile,
+        name: normalizeName(nameInput.value),
+        adoptedAt: new Date().toISOString(),
+        city: picked.id,
+      };
+      const res = writeSave(profile);
+      if (!res.ok) noteStorage('这台浏览器存不住进度，关掉页面就没了。');
+      startGame({ pet, scenes });
+    } catch (err) {
+      fail(err);
+    }
   });
 }
 
